@@ -1,8 +1,5 @@
-@using DatabaseSync.Admin.Services
 @inject DatabaseSync.Core.Interfaces.ISyncConfigStore ConfigStore
-@inject ActiveInstanceInfo ActiveInstance
 @{
-    ActiveInstance.Refresh();
     var path = Context.Request.Path.Value ?? "/";
     string Here(string prefix) =>
         path.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
@@ -76,20 +73,6 @@
             }
         </nav>
     </header>
-
-    @if (User.Identity?.IsAuthenticated == true)
-    {
-        <div class="active-banner">
-            <div>
-                <p class="eyebrow"><partial name="_Icon" model='"folder"' /> Active Database</p>
-                <strong>@(string.IsNullOrWhiteSpace(ActiveInstance.Name) ? "None" : ActiveInstance.Name)</strong>
-            </div>
-            <a class="icon-btn" asp-page="/Instances">
-                <partial name="_Icon" model='"edit"' />
-                <span>Manage databases</span>
-            </a>
-        </div>
-    }
 
     @if (TempData["StatusMessage"] is string status && !string.IsNullOrWhiteSpace(status))
     {

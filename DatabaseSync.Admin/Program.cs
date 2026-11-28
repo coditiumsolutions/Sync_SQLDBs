@@ -62,6 +62,18 @@ builder.Services.AddSingleton<AuditService>();
 builder.Services.AddScoped<ActiveInstanceInfo>();
 builder.Services.AddDatabaseSyncInfrastructure(builder.Configuration);
 
+// Local screenshot / UI demos only — never on by default.
+if (string.Equals(Environment.GetEnvironmentVariable("SYNC_DEMO_SCHEMA"), "1", StringComparison.Ordinal))
+{
+    var existing = builder.Services.FirstOrDefault(d => d.ServiceType == typeof(ISchemaDiscoveryService));
+    if (existing is not null)
+    {
+        builder.Services.Remove(existing);
+    }
+
+    builder.Services.AddSingleton<ISchemaDiscoveryService, DemoSchemaDiscovery>();
+}
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())

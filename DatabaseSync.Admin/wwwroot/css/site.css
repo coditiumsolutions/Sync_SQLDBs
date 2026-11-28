@@ -828,18 +828,7 @@ select.line { background: var(--sheet); }
 }
 
 
-/* Active database banner + overflow nav */
-.active-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 0;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--rule);
-}
-.active-banner strong { font-size: 1.05rem; }
-
+/* Overflow nav */
 .nav-more { position: relative; }
 .nav-more-toggle {
   background: transparent;
