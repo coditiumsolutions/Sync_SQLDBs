@@ -167,7 +167,7 @@ dotnet run --project DatabaseSync.Worker
 dotnet run --project DatabaseSync.Admin
 ```
 
-The Admin UI listens on `http://0.0.0.0:5088` unless `Urls` is set. Logs from the worker go to the console and to `DatabaseSync.Worker/Logs/DatabaseSync-YYYYMMDD.log`.
+The Admin UI listens on `http://0.0.0.0:5088` unless `Urls` is set. Default login is **Admin** / **Admin** (stored hashed in `management.db`; change it after first login). Logs from the worker go to the console and to `DatabaseSync.Worker/Logs/DatabaseSync-YYYYMMDD.log`.
 
 ## Publish and install the Windows Service
 

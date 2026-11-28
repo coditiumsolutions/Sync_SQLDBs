@@ -1,4 +1,3 @@
-using DatabaseSync.Core.Models.Management;
 using DatabaseSync.Infrastructure.Configuration;
 using DatabaseSync.Infrastructure.Management;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,7 +31,7 @@ public class AuthHardeningTests
     }
 
     [Fact]
-    public async Task ManagementStore_counts_recent_failed_logins_for_lockout()
+    public async Task ManagementStore_seeds_default_Admin_with_hashed_Admin_password()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mgmt-auth-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -45,27 +44,17 @@ public class AuthHardeningTests
                 NullLogger<SqliteManagementStore>.Instance);
             await store.InitializeAsync();
 
-            for (var i = 0; i < 3; i++)
-            {
-                await store.RecordLoginAttemptAsync(new LoginAttemptRecord
-                {
-                    UserName = "admin",
-                    Succeeded = false,
-                    Detail = "fail",
-                    CreatedAtUtc = DateTimeOffset.UtcNow
-                });
-            }
-
-            await store.RecordLoginAttemptAsync(new LoginAttemptRecord
-            {
-                UserName = "admin",
-                Succeeded = true,
-                Detail = "ok",
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            });
-
-            Assert.Equal(3, await store.CountRecentFailedLoginsAsync("admin", TimeSpan.FromMinutes(15)));
-            Assert.Equal(0, await store.CountRecentFailedLoginsAsync("other", TimeSpan.FromMinutes(15)));
+            var user = await store.GetUserByUserNameAsync("Admin");
+            Assert.NotNull(user);
+            Assert.Equal("Admin", user.UserName);
+            Assert.Equal("Admin", user.Role);
+            Assert.True(user.IsActive);
+            Assert.False(string.IsNullOrWhiteSpace(user.PasswordHash));
+            Assert.False(string.IsNullOrWhiteSpace(user.PasswordSalt));
+            Assert.NotEqual("Admin", user.PasswordHash);
+            Assert.True(PasswordHasher.Verify("Admin", user.PasswordHash, user.PasswordSalt));
+            Assert.False(PasswordHasher.Verify("wrong", user.PasswordHash, user.PasswordSalt));
+            Assert.Null(await store.GetUserByUserNameAsync("missing"));
         }
         finally
         {

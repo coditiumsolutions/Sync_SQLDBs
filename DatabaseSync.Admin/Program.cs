@@ -91,14 +91,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 // management.db / synchronization.db live beside the process, not under wwwroot —
-// still refuse any attempt to fetch them (or bootstrap password files) by URL.
+// still refuse any attempt to fetch them by URL.
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path.Value ?? string.Empty;
     if (path.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ||
         path.EndsWith(".db-wal", StringComparison.OrdinalIgnoreCase) ||
-        path.EndsWith(".db-shm", StringComparison.OrdinalIgnoreCase) ||
-        path.EndsWith("admin-bootstrap.txt", StringComparison.OrdinalIgnoreCase))
+        path.EndsWith(".db-shm", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;

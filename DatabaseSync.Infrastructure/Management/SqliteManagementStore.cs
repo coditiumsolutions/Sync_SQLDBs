@@ -206,15 +206,16 @@ public sealed class SqliteManagementStore : IManagementStore
             if (userCount == 0)
             {
                 var now = DateTimeOffset.UtcNow;
-                var bootstrapPassword = ResolveBootstrapPassword();
-                var (hash, salt) = PasswordHasher.HashPassword(bootstrapPassword);
+                // Default out-of-box login is Admin/Admin (hashed). Optional SYNC_ADMIN_BOOTSTRAP_PASSWORD overrides the seed password only.
+                var seedPassword = ResolveSeedAdminPassword();
+                var (hash, salt) = PasswordHasher.HashPassword(seedPassword);
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO Users (UserName, DisplayName, PasswordHash, PasswordSalt, Role, IsActive, CreatedAtUtc, UpdatedAtUtc)
                     VALUES (@UserName, @DisplayName, @PasswordHash, @PasswordSalt, @Role, 1, @CreatedAtUtc, @UpdatedAtUtc);
                     """,
                     new
                     {
-                        UserName = "admin",
+                        UserName = "Admin",
                         DisplayName = "Administrator",
                         PasswordHash = hash,
                         PasswordSalt = salt,
@@ -226,15 +227,13 @@ public sealed class SqliteManagementStore : IManagementStore
 
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO AuditEvents (UserId, UserName, Action, Category, Detail, CreatedAtUtc)
-                    VALUES (NULL, 'system', 'SeedDefaultAdmin', 'Users', 'Created admin user. Initial password written to admin-bootstrap.txt beside management.db (gitignored). Change it after first login.', @CreatedAtUtc);
+                    VALUES (NULL, 'system', 'SeedDefaultAdmin', 'Users', 'Created default Admin user. Change the password after first login.', @CreatedAtUtc);
                     """,
                     new { CreatedAtUtc = ToText(now) },
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-                WriteBootstrapPasswordFile(bootstrapPassword);
                 _logger.LogWarning(
-                    "Seeded management admin user 'admin'. Initial password written to {BootstrapPath}. Change it after first login.",
-                    BootstrapPasswordPath);
+                    "Seeded management admin user 'Admin' with the default password. Change it after first login.");
             }
 
             _initialized = true;
@@ -371,24 +370,6 @@ public sealed class SqliteManagementStore : IManagementStore
                 CreatedAtUtc = ToText(attempt.CreatedAtUtc)
             },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    public async Task<int> CountRecentFailedLoginsAsync(string userName, TimeSpan window, CancellationToken cancellationToken = default)
-    {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var since = DateTimeOffset.UtcNow - window;
-        var count = await connection.ExecuteScalarAsync<long>(new CommandDefinition("""
-            SELECT COUNT(1)
-            FROM LoginAttempts
-            WHERE UserName = @UserName COLLATE NOCASE
-              AND Succeeded = 0
-              AND CreatedAtUtc >= @Since;
-            """,
-            new { UserName = userName, Since = ToText(since) },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return (int)count;
     }
 
     public async Task<IReadOnlyList<LoginAttemptRecord>> ListLoginAttemptsAsync(int take = 100, CancellationToken cancellationToken = default)
@@ -1130,37 +1111,10 @@ public sealed class SqliteManagementStore : IManagementStore
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private string BootstrapPasswordPath =>
-        Path.Combine(Path.GetDirectoryName(_filePath) ?? AppContext.BaseDirectory, "admin-bootstrap.txt");
-
-    private static string ResolveBootstrapPassword()
+    private static string ResolveSeedAdminPassword()
     {
         var fromEnv = Environment.GetEnvironmentVariable("SYNC_ADMIN_BOOTSTRAP_PASSWORD");
-        if (!string.IsNullOrWhiteSpace(fromEnv))
-        {
-            return fromEnv.Trim();
-        }
-
-        // 24 bytes → 32-char URL-safe secret. Never hardcode a default password in source.
-        return Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-    }
-
-    private void WriteBootstrapPasswordFile(string password)
-    {
-        var path = BootstrapPasswordPath;
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var contents =
-            "# Initial Sync Admin password for user 'admin'. Gitignored. Delete after first login.\n" +
-            password + "\n";
-        File.WriteAllText(path, contents);
+        return !string.IsNullOrWhiteSpace(fromEnv) ? fromEnv.Trim() : "Admin";
     }
 
     private SqliteConnection CreateConnection() =>

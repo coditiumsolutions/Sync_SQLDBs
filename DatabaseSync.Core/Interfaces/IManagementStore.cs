@@ -22,8 +22,6 @@ public interface IManagementStore
 
     Task RecordLoginAttemptAsync(LoginAttemptRecord attempt, CancellationToken cancellationToken = default);
 
-    Task<int> CountRecentFailedLoginsAsync(string userName, TimeSpan window, CancellationToken cancellationToken = default);
-
     Task<IReadOnlyList<LoginAttemptRecord>> ListLoginAttemptsAsync(int take = 100, CancellationToken cancellationToken = default);
 
     Task WriteAuditAsync(AuditEventRecord audit, CancellationToken cancellationToken = default);

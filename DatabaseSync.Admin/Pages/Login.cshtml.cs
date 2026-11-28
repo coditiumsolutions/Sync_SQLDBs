@@ -14,9 +14,6 @@ namespace DatabaseSync.Admin.Pages;
 [AllowAnonymous]
 public class LoginModel : PageModel
 {
-    private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
-    private const int MaxFailedAttempts = 5;
-
     private readonly IManagementStore _managementStore;
 
     public LoginModel(IManagementStore managementStore)
@@ -54,22 +51,6 @@ public class LoginModel : PageModel
         var userName = Input.UserName.Trim();
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var agent = Request.Headers.UserAgent.ToString();
-
-        var recentFailures = await _managementStore.CountRecentFailedLoginsAsync(userName, LockoutWindow);
-        if (recentFailures >= MaxFailedAttempts)
-        {
-            ErrorMessage = "Too many failed sign-in attempts. Try again in 15 minutes.";
-            await _managementStore.RecordLoginAttemptAsync(new LoginAttemptRecord
-            {
-                UserName = userName,
-                Succeeded = false,
-                IpAddress = ip,
-                UserAgent = Truncate(agent, 400),
-                Detail = "Rejected: lockout window active.",
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            });
-            return Page();
-        }
 
         var user = await _managementStore.GetUserByUserNameAsync(userName);
         var ok = user is not null
