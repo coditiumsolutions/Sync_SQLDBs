@@ -4,102 +4,100 @@
     ViewData["Title"] = Model.IsNew ? "Add Server" : "Edit Server";
 }
 
-<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<form method="post">
+    <div class="form-head">
+        <div>
+            <p class="eyebrow"><partial name="_Icon" model='"connections"' /> Topology</p>
+            <h1>@ViewData["Title"]</h1>
+        </div>
+        <div class="split-actions">
+            <a class="btn-ghost" asp-page="./Index">
+                <partial name="_Icon" model='"x"' />
+                <span>Cancel</span>
+            </a>
+            <button type="submit" class="btn-ink">
+                <partial name="_Icon" model='"save"' />
+                <span>Save</span>
+            </button>
+        </div>
+    </div>
+    <input type="hidden" asp-for="Input.Id" />
 
-<div class="panel">
-    <form method="post" class="server-edit-form">
-        <input type="hidden" asp-for="Input.Id" />
-
-        <div class="server-form-row">
-            <label asp-for="Input.DatabaseName" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.DatabaseName" class="form-control" placeholder="e.g. POS" />
-                <div class="form-hint">Letters, numbers, underscore, hyphen.</div>
-                <span asp-validation-for="Input.DatabaseName" class="text-danger"></span>
+    <section class="section">
+        <p class="eyebrow"><partial name="_Icon" model='"identity"' /> Identity</p>
+        <div class="grid-2">
+            <div class="field">
+                <label class="line-label" asp-for="Input.Name"></label>
+                <input asp-for="Input.Name" class="line" />
+                <span asp-validation-for="Input.Name" class="field-validation-error"></span>
             </div>
-            <label asp-for="Input.Database" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.Database" class="form-control" placeholder="e.g. RND_POS_Sync" />
-                <div class="form-hint">SQL database name used on this server.</div>
-                <span asp-validation-for="Input.Database" class="text-danger"></span>
+            <div>
+                <label class="check">
+                    <input asp-for="Input.IsMain" />
+                    <span><partial name="_Icon" model='"star"' /> Nominate as Source</span>
+                </label>
+                <label class="check">
+                    <input asp-for="Input.IsEnabled" />
+                    <span><partial name="_Icon" model='"check"' /> Enabled</span>
+                </label>
             </div>
         </div>
-        <hr class="server-form-gold-line" />
+    </section>
 
-        <div class="server-form-row">
-            <label asp-for="Input.Name" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.Name" class="form-control" placeholder="Host provider name" />
-                <span asp-validation-for="Input.Name" class="text-danger"></span>
+    <section class="section">
+        <p class="eyebrow"><partial name="_Icon" model='"endpoint"' /> Endpoint</p>
+        <div class="grid-2">
+            <div class="field">
+                <label class="line-label" asp-for="Input.Server"></label>
+                <input asp-for="Input.Server" class="line" placeholder="Hostname" />
+                <span asp-validation-for="Input.Server" class="field-validation-error"></span>
             </div>
-            <label asp-for="Input.Server" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.Server" class="form-control" placeholder="IP or hostname" />
-                <span asp-validation-for="Input.Server" class="text-danger"></span>
+            <div class="field">
+                <label class="line-label" asp-for="Input.Database"></label>
+                <input asp-for="Input.Database" class="line" />
+                <span asp-validation-for="Input.Database" class="field-validation-error"></span>
             </div>
         </div>
-        <hr class="server-form-gold-line" />
-
-        <div class="server-form-row">
-            <label asp-for="Input.UserId" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.UserId" class="form-control" />
+        @if (!string.IsNullOrWhiteSpace(Model.Input.DatabaseName))
+        {
+            <div class="field" style="max-width:20rem">
+                <label class="line-label" asp-for="Input.DatabaseName"></label>
+                <input asp-for="Input.DatabaseName" class="line" />
             </div>
-            <label asp-for="Input.Password" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.Password" class="form-control" autocomplete="new-password" />
-                <div class="form-hint">Leave blank when editing to keep the existing password.</div>
+        }
+        <div class="field" style="max-width:12rem">
+            <label class="line-label" asp-for="Input.ConnectionTimeoutSeconds"></label>
+            <input asp-for="Input.ConnectionTimeoutSeconds" class="line" />
+        </div>
+    </section>
+
+    <section class="section">
+        <p class="eyebrow"><partial name="_Icon" model='"auth"' /> Authentication</p>
+        <label class="check">
+            <input asp-for="Input.IntegratedSecurity" />
+            <span>Windows authentication</span>
+        </label>
+        <div class="grid-2">
+            <div class="field">
+                <label class="line-label" asp-for="Input.UserId"></label>
+                <input asp-for="Input.UserId" class="line" />
+            </div>
+            <div class="field">
+                <label class="line-label" asp-for="Input.Password"></label>
+                <input asp-for="Input.Password" class="line" autocomplete="new-password" />
+                <p class="hint">Leave blank when editing to keep the existing password.</p>
             </div>
         </div>
-        <hr class="server-form-gold-line" />
-
-        <div class="server-form-row">
-            <label asp-for="Input.ConnectionTimeoutSeconds" class="server-form-title"></label>
-            <div class="server-form-field">
-                <input asp-for="Input.ConnectionTimeoutSeconds" class="form-control" />
-            </div>
-            <span class="server-form-title">Options</span>
-            <div class="server-form-field server-form-checks">
-                <div class="form-check">
-                    <input asp-for="Input.IsMain" class="form-check-input" />
-                    <label asp-for="Input.IsMain" class="form-check-label"></label>
-                </div>
-                <div class="form-check">
-                    <input asp-for="Input.IsEnabled" class="form-check-input" />
-                    <label asp-for="Input.IsEnabled" class="form-check-label"></label>
-                </div>
-            </div>
-        </div>
-        <hr class="server-form-gold-line" />
-
-        <div class="server-form-row">
-            <span class="server-form-title">Security</span>
-            <div class="server-form-field server-form-checks">
-                <div class="form-check">
-                    <input asp-for="Input.IntegratedSecurity" class="form-check-input" />
-                    <label asp-for="Input.IntegratedSecurity" class="form-check-label"></label>
-                </div>
-                <div class="form-check">
-                    <input asp-for="Input.Encrypt" class="form-check-input" />
-                    <label asp-for="Input.Encrypt" class="form-check-label"></label>
-                </div>
-            </div>
-            <span class="server-form-title">Certificate</span>
-            <div class="server-form-field server-form-checks">
-                <div class="form-check">
-                    <input asp-for="Input.TrustServerCertificate" class="form-check-input" />
-                    <label asp-for="Input.TrustServerCertificate" class="form-check-label"></label>
-                </div>
-            </div>
-        </div>
-        <hr class="server-form-gold-line" />
-
-        <div class="d-flex gap-2 mt-3">
-            <button type="submit" class="btn btn-accent">Save</button>
-            <a class="btn btn-outline-secondary" asp-page="./Index">Cancel</a>
-        </div>
-    </form>
-</div>
+        <label class="check">
+            <input asp-for="Input.Encrypt" />
+            <span>Encrypt</span>
+        </label>
+        <label class="check">
+            <input asp-for="Input.TrustServerCertificate" />
+            <span>Trust server certificate</span>
+        </label>
+    </section>
+</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

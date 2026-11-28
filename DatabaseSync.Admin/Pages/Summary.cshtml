@@ -4,22 +4,24 @@
     ViewData["Title"] = "Summary";
 }
 
-<div class="mb-3">
-    <h1 class="h3 mb-1">Summary</h1>
-    <div class="form-hint mb-0">
-        IP address and host provider name for every connection across all databases.
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"worker"' /> Inventory</p>
+        <h1>Summary</h1>
+        <p class="lede">IP address and host provider name for every connection across all databases.</p>
     </div>
 </div>
 
-<div class="panel">
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"endpoint"' /> Connections</p>
     @if (Model.Rows.Count == 0)
     {
-        <p class="mb-0 text-muted">No instances found.</p>
+        <p class="empty">No instances found.</p>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
+        <div class="table-wrap">
+            <table class="ledger-table">
                 <thead>
                 <tr>
                     <th>Database</th>
@@ -33,18 +35,24 @@
                 <tbody>
                 @foreach (var row in Model.Rows)
                 {
-                    <tr class="@(row.IsEnabled ? "" : "text-muted")">
+                    <tr class="@(row.IsEnabled ? null : "is-disabled")">
                         <td><strong>@row.InstanceName</strong></td>
                         <td>@row.HostProviderName</td>
-                        <td><code>@row.IpAddress</code></td>
+                        <td class="mono">@row.IpAddress</td>
                         <td>
                             @if (row.Role == "Main")
                             {
-                                <span class="badge-main">MAIN</span>
+                                <span class="pill on">
+                                    <partial name="_Icon" model='"star"' />
+                                    <span>Source</span>
+                                </span>
                             }
                             else if (row.Role == "Target")
                             {
-                                <span class="badge-target">TARGET</span>
+                                <span class="pill off">
+                                    <partial name="_Icon" model='"link"' />
+                                    <span>Target</span>
+                                </span>
                             }
                             else
                             {
@@ -59,4 +67,4 @@
             </table>
         </div>
     }
-</div>
+</section>

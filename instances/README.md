@@ -33,7 +33,7 @@ notepad .\instances\PMS\sync-config.json
 
 # 5) Open Admin
 # http://127.0.0.1:5088
-# Login: admin / Admin@123
+# Login: Admin / Admin (change after first login)
 ```
 
 Or use **Products** in the Admin UI: Add / Edit / Start / Stop.

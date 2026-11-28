@@ -15,9 +15,18 @@ public class LogoutModel : PageModel
         _audit = audit;
     }
 
-    public async Task<IActionResult> OnGetAsync()
+    public void OnGet()
     {
-        await _audit.WriteAsync(User, "Logout", "Auth", "Signed out.");
+        // Confirm via POST so logout is CSRF-protected.
+    }
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            await _audit.WriteAsync(User, "Logout", "Auth", "Signed out.");
+        }
+
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToPage("/Login");
     }

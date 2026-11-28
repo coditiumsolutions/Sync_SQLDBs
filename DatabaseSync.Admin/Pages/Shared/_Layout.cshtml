@@ -1,94 +1,123 @@
-﻿@using DatabaseSync.Admin.Services
-@inject ActiveInstanceInfo ActiveInstance
+@inject DatabaseSync.Core.Interfaces.ISyncConfigStore ConfigStore
 @{
-    ActiveInstance.Refresh();
+    var path = Context.Request.Path.Value ?? "/";
+    string Here(string prefix) =>
+        path.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+        (prefix != "/" && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            ? "is-here"
+            : "";
+    var desk = path is "/" or "/Index" ? "is-here" : "";
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Coditium Database Sync Admin</title>
+    <title>@ViewData["Title"] - Coditium Sync Desk</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-<header class="app-header">
-    <div class="container d-flex align-items-center justify-content-between py-3">
-        <a class="brand" asp-page="/Index">Coditium Sync Admin</a>
-        <nav class="nav-links d-flex align-items-center flex-wrap">
-            <a asp-page="/Projects/Index">Synchronization</a>
-            <a asp-page="/Connections/Index">Servers</a>
-            <a asp-page="/Instances">Databases</a>
-            <a asp-page="/Index">Dashboard</a>
-            <div class="dropdown d-inline-block">
-                <a class="dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    Other Actions
-                </a>
-                <ul class="dropdown-menu dropdown-menu-end nav-dropdown-menu">
-                    <li><a class="dropdown-item" asp-page="/Tables">Tables</a></li>
-                    <li><a class="dropdown-item" asp-page="/Settings">Settings</a></li>
-                    <li><a class="dropdown-item" asp-page="/History">History</a></li>
-                    <li><a class="dropdown-item" asp-page="/Summary">Summary</a></li>
+<partial name="_IconSprites" />
+<div class="sheet">
+    <header class="mast">
+        <a class="brand" asp-page="/Index">
+            <span class="brand-kicker">Coditium</span>
+            <span class="brand-name">Sync desk</span>
+        </a>
+        <nav class="nav-links">
+            <a class="@Here("/Projects")" asp-page="/Projects/Index">
+                <partial name="_Icon" model='"cycle"' />
+                <span>Synchronization</span>
+            </a>
+            <a class="@Here("/Connections")" asp-page="/Connections/Index">
+                <partial name="_Icon" model='"connections"' />
+                <span>Servers</span>
+            </a>
+            <a class="@Here("/Instances")" asp-page="/Instances">
+                <partial name="_Icon" model='"endpoint"' />
+                <span>Databases</span>
+            </a>
+            <a class="@desk" asp-page="/Index">
+                <partial name="_Icon" model='"desk"' />
+                <span>Desk</span>
+            </a>
+            <a class="@Here("/Settings")" asp-page="/Settings">
+                <partial name="_Icon" model='"triggers"' />
+                <span>Triggers</span>
+            </a>
+            <a class="@Here("/Conflicts")" asp-page="/Conflicts">
+                <partial name="_Icon" model='"conflicts"' />
+                <span>Conflicts</span>
+            </a>
+            <div class="nav-more">
+                <button type="button" class="nav-more-toggle" aria-expanded="false" aria-haspopup="true">Other</button>
+                <div class="nav-more-menu" hidden>
+                    <a asp-page="/Tables"><partial name="_Icon" model='"ledger"' /><span>Tables</span></a>
+                    <a asp-page="/History"><partial name="_Icon" model='"log"' /><span>History</span></a>
+                    <a asp-page="/Summary"><partial name="_Icon" model='"worker"' /><span>Summary</span></a>
                     @if (User.IsInRole("Admin"))
                     {
-                        <li><a class="dropdown-item" asp-page="/Users">Users</a></li>
+                        <a asp-page="/Users"><partial name="_Icon" model='"identity"' /><span>Users</span></a>
                     }
-                </ul>
+                </div>
             </div>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <div class="dropdown d-inline-block">
-                    <a class="dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        @User.Identity.Name
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-end nav-dropdown-menu">
-                        <li><a class="dropdown-item" asp-page="/Logout">Logout</a></li>
-                    </ul>
-                </div>
+                <form method="post" asp-page="/Logout" class="nav-logout">
+                    <button type="submit" class="icon-btn" title="Sign out @User.Identity.Name">
+                        <partial name="_Icon" model='"x"' />
+                        <span>@User.Identity.Name</span>
+                    </button>
+                </form>
             }
         </nav>
-    </div>
-</header>
-<main class="container py-4">
-    @if (User.Identity?.IsAuthenticated == true)
-    {
-        <div class="panel mb-3 active-instance-banner">
-            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
-                <div class="h5 mb-0">
-                    @if (!string.IsNullOrWhiteSpace(ActiveInstance.Name))
-                    {
-                        <text>Active Database - @ActiveInstance.Name</text>
-                    }
-                    else
-                    {
-                        <span class="text-muted">Active Database - None</span>
-                    }
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <form method="post" asp-page="/Index" asp-page-handler="TestAll" class="d-inline">
-                        <button type="submit" class="btn btn-sm btn-outline-secondary">Test all connections</button>
-                    </form>
-                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Instances">Manage databases</a>
-                </div>
-            </div>
-        </div>
-    }
+    </header>
+
     @if (TempData["StatusMessage"] is string status && !string.IsNullOrWhiteSpace(status))
     {
-        <div class="alert alert-success">@status</div>
+        <div class="alert alert-success" role="status">
+            <partial name="_Icon" model='"check"' />
+            <span>@status</span>
+        </div>
     }
     @if (TempData["ErrorMessage"] is string error && !string.IsNullOrWhiteSpace(error))
     {
-        <div class="alert alert-danger">@error</div>
+        <div class="alert alert-danger" role="alert">
+            <partial name="_Icon" model='"x"' />
+            <span>@error</span>
+        </div>
     }
-    @RenderBody()
-</main>
-<footer class="container py-4 text-muted small">
-    Shared config file drives both the Admin UI and the Windows Worker service.
-</footer>
+    <main>
+        @RenderBody()
+    </main>
+    <footer class="colophon">
+        <span>One config file drives this desk and the worker.</span>
+        <code>@ConfigStore.ConfigFilePath</code>
+    </footer>
+</div>
 <script src="~/lib/jquery/dist/jquery.min.js"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+    document.querySelectorAll('.nav-more').forEach(wrap => {
+        const btn = wrap.querySelector('.nav-more-toggle');
+        const menu = wrap.querySelector('.nav-more-menu');
+        if (!btn || !menu) return;
+        btn.addEventListener('click', () => {
+            const open = menu.hasAttribute('hidden');
+            if (open) menu.removeAttribute('hidden'); else menu.setAttribute('hidden', '');
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+        document.addEventListener('click', e => {
+            if (!wrap.contains(e.target)) {
+                menu.setAttribute('hidden', '');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        });
+    });
+})();
+</script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

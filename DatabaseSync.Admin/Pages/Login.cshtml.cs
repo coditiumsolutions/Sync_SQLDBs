@@ -26,16 +26,23 @@ public class LoginModel : PageModel
 
     public string? ErrorMessage { get; private set; }
 
-    public void OnGet()
+    public IActionResult OnGet()
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            Response.Redirect("/");
+            return RedirectToPage("/Index");
         }
+
+        return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return RedirectToPage("/Index");
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -76,7 +83,7 @@ public class LoginModel : PageModel
             UserName = user.UserName,
             Action = "Login",
             Category = "Auth",
-            Detail = $"Signed in from {ip}",
+            Detail = "Signed in.",
             CreatedAtUtc = DateTimeOffset.UtcNow
         });
 
@@ -89,15 +96,18 @@ public class LoginModel : PageModel
         };
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var persist = Input.RememberMe;
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
             new AuthenticationProperties
             {
-                IsPersistent = Input.RememberMe,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(Input.RememberMe ? 72 : 12)
+                IsPersistent = persist,
+                ExpiresUtc = DateTimeOffset.UtcNow.AddHours(persist ? 72 : 8),
+                AllowRefresh = true
             });
 
+        // Never honor an open redirect; always land on Desk.
         return RedirectToPage("/Index");
     }
 

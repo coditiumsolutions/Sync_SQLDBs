@@ -4,7 +4,8 @@ namespace DatabaseSync.Infrastructure.Management;
 
 public static class PasswordHasher
 {
-    private const int Iterations = 100_000;
+    // PBKDF2-SHA256; 210k matches current OWASP guidance for interactive logins.
+    private const int Iterations = 210_000;
     private const int SaltSize = 16;
     private const int KeySize = 32;
 

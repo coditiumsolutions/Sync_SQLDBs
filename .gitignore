@@ -26,6 +26,8 @@ management.db
 **/management.db
 synchronization.db
 **/synchronization.db
+admin-bootstrap.txt
+**/admin-bootstrap.txt
 *.db-wal
 *.db-shm
 _dbcopy/

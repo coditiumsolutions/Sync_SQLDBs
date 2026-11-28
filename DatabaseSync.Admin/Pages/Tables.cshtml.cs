@@ -95,7 +95,7 @@ public class TablesModel : PageModel
 
         if (MainConnection is null)
         {
-            LoadError = "No Main connection is nominated. Set Main under Connections first.";
+            LoadError = "No Source server is nominated. Set Source under Servers first.";
             return;
         }
 

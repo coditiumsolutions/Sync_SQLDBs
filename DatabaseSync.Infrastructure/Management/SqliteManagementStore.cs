@@ -206,14 +206,16 @@ public sealed class SqliteManagementStore : IManagementStore
             if (userCount == 0)
             {
                 var now = DateTimeOffset.UtcNow;
-                var (hash, salt) = PasswordHasher.HashPassword("Admin@123");
+                // Default out-of-box login is Admin/Admin (hashed). Optional SYNC_ADMIN_BOOTSTRAP_PASSWORD overrides the seed password only.
+                var seedPassword = ResolveSeedAdminPassword();
+                var (hash, salt) = PasswordHasher.HashPassword(seedPassword);
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO Users (UserName, DisplayName, PasswordHash, PasswordSalt, Role, IsActive, CreatedAtUtc, UpdatedAtUtc)
                     VALUES (@UserName, @DisplayName, @PasswordHash, @PasswordSalt, @Role, 1, @CreatedAtUtc, @UpdatedAtUtc);
                     """,
                     new
                     {
-                        UserName = "admin",
+                        UserName = "Admin",
                         DisplayName = "Administrator",
                         PasswordHash = hash,
                         PasswordSalt = salt,
@@ -225,14 +227,13 @@ public sealed class SqliteManagementStore : IManagementStore
 
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO AuditEvents (UserId, UserName, Action, Category, Detail, CreatedAtUtc)
-                    VALUES (NULL, 'system', 'SeedDefaultAdmin', 'Users', 'Created default admin user (admin). Change the password after first login.', @CreatedAtUtc);
+                    VALUES (NULL, 'system', 'SeedDefaultAdmin', 'Users', 'Created default Admin user. Change the password after first login.', @CreatedAtUtc);
                     """,
                     new { CreatedAtUtc = ToText(now) },
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-                _logger.LogInformation(
-                    "Seeded default management admin user 'admin' in {DatabasePath}. Change the password after first login.",
-                    _filePath);
+                _logger.LogWarning(
+                    "Seeded management admin user 'Admin' with the default password. Change it after first login.");
             }
 
             _initialized = true;
@@ -1108,6 +1109,12 @@ public sealed class SqliteManagementStore : IManagementStore
         }
 
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string ResolveSeedAdminPassword()
+    {
+        var fromEnv = Environment.GetEnvironmentVariable("SYNC_ADMIN_BOOTSTRAP_PASSWORD");
+        return !string.IsNullOrWhiteSpace(fromEnv) ? fromEnv.Trim() : "Admin";
     }
 
     private SqliteConnection CreateConnection() =>

@@ -4,42 +4,51 @@
     ViewData["Title"] = "Synchronization";
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="page-head">
     <div>
-        <h1 class="h3 mb-1">Synchronization</h1>
-        <div class="form-hint">One project can include multiple databases (source + targets).</div>
-        <div class="form-hint">Shared across all products (SQLite): <code class="path">@Model.DatabasePath</code></div>
+        <p class="eyebrow"><partial name="_Icon" model='"cycle"' /> Projects</p>
+        <h1>Synchronization</h1>
+        <p class="lede">One project can include multiple databases (source + targets). Shared across all products (SQLite): <span class="mono">@Model.DatabasePath</span></p>
     </div>
-    <a class="btn btn-accent" asp-page="./Edit">Add Project</a>
+    <div class="split-actions">
+        <a class="btn-ink" asp-page="./Edit">
+            <partial name="_Icon" model='"plus"' />
+            <span>Add Project</span>
+        </a>
+    </div>
 </div>
 
-<div class="panel">
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"ledger"' /> Roster</p>
     @if (Model.Projects.Count == 0)
     {
-        <p class="mb-0 text-muted">No projects yet. Click <strong>Add Project</strong> to create one.</p>
+        <p class="empty">No projects yet. Click <strong>Add Project</strong> to create one.</p>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
+        <div class="table-wrap">
+            <table class="ledger-table">
                 <thead>
                 <tr>
                     <th>Project Name</th>
                     <th>Project Hint</th>
                     <th>Databases</th>
                     <th>ActiveStatus</th>
-                    <th class="text-end">Actions</th>
+                    <th></th>
                 </tr>
                 </thead>
                 <tbody>
                 @foreach (var p in Model.Projects)
                 {
-                    <tr class="@(p.IsActive ? "table-success" : "")">
+                    <tr class="@(p.IsActive ? null : "is-disabled")">
                         <td>
                             <strong>@p.Name</strong>
                             @if (p.IsActive)
                             {
-                                <span class="badge-main ms-1">Active</span>
+                                <span class="pill on">
+                                    <partial name="_Icon" model='"check"' />
+                                    <span>Active</span>
+                                </span>
                             }
                         </td>
                         <td>@p.ProjectHint</td>
@@ -51,32 +60,46 @@
                             }
                             else
                             {
-                                <span class="text-muted">Inactive</span>
+                                <span class="muted">Inactive</span>
                             }
                         </td>
-                        <td class="text-end text-nowrap">
-                            <a class="btn btn-sm btn-outline-secondary" asp-page="./Edit" asp-route-id="@p.Id">Edit</a>
-                            @if (p.IsActive)
-                            {
-                                <form method="post" asp-page-handler="SetActive" class="d-inline">
+                        <td>
+                            <div class="row-actions">
+                                <a class="icon-btn" asp-page="./Edit" asp-route-id="@p.Id">
+                                    <partial name="_Icon" model='"edit"' />
+                                    <span>Edit</span>
+                                </a>
+                                @if (p.IsActive)
+                                {
+                                    <form method="post" asp-page-handler="SetActive">
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <input type="hidden" name="isActive" value="false" />
+                                        <button type="submit" class="icon-btn">
+                                            <partial name="_Icon" model='"stop"' />
+                                            <span>Set Inactive</span>
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-page-handler="SetActive">
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <input type="hidden" name="isActive" value="true" />
+                                        <button type="submit" class="icon-btn">
+                                            <partial name="_Icon" model='"play"' />
+                                            <span>Set Active</span>
+                                        </button>
+                                    </form>
+                                }
+                                <form method="post" asp-page-handler="Delete"
+                                      onsubmit="return confirm('Delete project @p.Name and its databases?');">
                                     <input type="hidden" name="id" value="@p.Id" />
-                                    <input type="hidden" name="isActive" value="false" />
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Set Inactive</button>
+                                    <button type="submit" class="icon-btn danger">
+                                        <partial name="_Icon" model='"trash"' />
+                                        <span>Delete</span>
+                                    </button>
                                 </form>
-                            }
-                            else
-                            {
-                                <form method="post" asp-page-handler="SetActive" class="d-inline">
-                                    <input type="hidden" name="id" value="@p.Id" />
-                                    <input type="hidden" name="isActive" value="true" />
-                                    <button type="submit" class="btn btn-sm btn-accent">Set Active</button>
-                                </form>
-                            }
-                            <form method="post" asp-page-handler="Delete" class="d-inline"
-                                  onsubmit="return confirm('Delete project @p.Name and its databases?');">
-                                <input type="hidden" name="id" value="@p.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                            </form>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -84,4 +107,4 @@
             </table>
         </div>
     }
-</div>
+</section>

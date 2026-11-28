@@ -1,170 +1,371 @@
 ﻿@page
 @model DatabaseSync.Admin.Pages.IndexModel
 @{
-    ViewData["Title"] = "Dashboard";
+    ViewData["Title"] = "Desk";
+    var settings = Model.Configuration.SyncSettings;
     var main = Model.Configuration.Connections.FirstOrDefault(c => c.IsMain);
     var enabled = Model.Configuration.Connections.Count(c => c.IsEnabled);
     var targets = Model.Configuration.Connections.Count(c => c.IsEnabled && !c.IsMain);
-    var canStart = Model.ServiceStatus.CanStart;
-    var canStop = Model.ServiceStatus.CanStop;
+    var status = Model.SyncStatus;
+    string When(DateTimeOffset? value) => value?.ToLocalTime().ToString("g") ?? "—";
+    string Bytes(long value)
+    {
+        if (value < 1024) return $"{value} B";
+        if (value < 1024 * 1024) return $"{value / 1024d:0.#} KB";
+        return $"{value / 1024d / 1024d:0.##} MB";
+    }
+    string Duration()
+    {
+        if (status.LastRunStartedUtc is null || status.LastRunFinishedUtc is null) return "—";
+        var span = status.LastRunFinishedUtc.Value - status.LastRunStartedUtc.Value;
+        if (span < TimeSpan.Zero) return "—";
+        if (span.TotalHours >= 1) return $"{(int)span.TotalHours}h {span.Minutes}m";
+        if (span.TotalMinutes >= 1) return $"{(int)span.TotalMinutes}m {span.Seconds}s";
+        return $"{Math.Max(0, span.Seconds)}s";
+    }
+    string Mark(string? outcome) => outcome is "Synced" or "Source" or "Connected" ? "mark-ok"
+        : outcome is "Failed" ? "mark-bad" : "mark-muted";
+    string OutcomeIcon(string? outcome) => outcome switch
+    {
+        "Synced" or "Connected" => "check",
+        "Source" => "source",
+        "Failed" => "x",
+        _ => "dot"
+    };
+    string StateIcon(string? state) => state switch
+    {
+        "Running" => "sync",
+        "Succeeded" => "check",
+        "Failed" => "x",
+        "Skipped" => "cancel",
+        _ => "dot"
+    };
+    string Pill(string? state) => state switch
+    {
+        "Running" => "run",
+        "Succeeded" => "on",
+        "Failed" => "bad",
+        _ => "off"
+    };
+    string Describe(DatabaseSync.Core.Models.SyncScheduleEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.Cron)) return entry.Cron!;
+        var days = entry.DaysOfWeek is { Count: > 0 }
+            ? string.Join(" ", entry.DaysOfWeek.Select(day => day.Length >= 3 ? day[..3] : day))
+            : "every day";
+        return $"{entry.Time} · {days}";
+    }
+    var stateLabel = string.IsNullOrWhiteSpace(status.State) ? "Idle" : status.State;
 }
 
-<div id="syncResultBanner" class="alert d-none" role="alert"></div>
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"cycle"' /> Cycle control</p>
+        <h1>Desk</h1>
+    </div>
+    <p class="lede">Manual runs from here. Auto and interval wait for the worker. Only one cycle holds the lock.</p>
+</div>
 
-<div class="panel mb-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <h2 class="h5 mb-0">Sync control</h2>
-            <div id="syncProgressPanel" class="sync-progress mt-3 @(Model.SyncStatus.State == "Running" || Model.SyncStatus.ProgressTotal > 0 ? "" : "d-none")">
-                <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
-                    <div class="form-hint mb-0">
-                        Progress:
-                        <strong id="syncProgressLabel">@Model.SyncStatus.ProgressCompleted / @Model.SyncStatus.ProgressTotal</strong>
-                        <span id="syncProgressDetail">
-                            @if (!string.IsNullOrWhiteSpace(Model.SyncStatus.CurrentTable))
-                            {
-                                <text>· @Model.SyncStatus.CurrentTargetName: @Model.SyncStatus.CurrentTable</text>
-                            }
-                        </span>
-                    </div>
-                    <strong id="syncProgressPercent">@Model.SyncStatus.ProgressPercent%</strong>
-                </div>
-                <div class="progress sync-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Model.SyncStatus.ProgressPercent">
-                    <div id="syncProgressBar" class="progress-bar progress-bar-striped @(Model.SyncStatus.State == "Running" ? "progress-bar-animated" : "") @(Model.SyncStatus.State == "Failed" ? "bg-danger" : "")" style="width: @(Model.SyncStatus.ProgressPercent)%"></div>
-                </div>
+@if (!Model.OneWaySyncEnabled)
+{
+    <div class="alert alert-danger" role="alert">
+        <partial name="_Icon" model='"alert"' />
+        <span>One-way sync is off in the config file, so no cycle will copy data. <a asp-page="/Settings">Turn it back on</a>.</span>
+    </div>
+}
+
+<div id="syncResultBanner" class="alert banner d-none" role="status"></div>
+
+<div class="desk">
+    <section class="plate plate-manual" aria-labelledby="manual-title">
+        <div class="plate-head">
+            <div>
+                <p class="eyebrow"><partial name="_Icon" model='"manual"' /> 01 · Manual</p>
+                <h2 id="manual-title">Sync now</h2>
+            </div>
+            <span class="pill @Pill(status.State)" id="statePill">
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="#ico-@StateIcon(status.State)"></use></svg>
+                <span>@stateLabel</span>
+            </span>
+        </div>
+        <p class="hint">One differential cycle. Always armed. A click during another cycle waits, then runs once.</p>
+        <form method="post" asp-page-handler="SyncNow" class="split-actions" style="margin-top:0.9rem">
+            <button type="submit" class="btn-sync" id="syncButton">
+                <partial name="_Icon" model='"sync"' />
+                <span>Sync now</span>
+            </button>
+        </form>
+        <div class="track" id="runTrack" data-state="@status.State" aria-hidden="true"><span class="track-fill"></span></div>
+        <div id="syncProgressPanel" class="sync-progress @(status.State == "Running" || status.ProgressTotal > 0 ? "" : "d-none")">
+            <div class="hint" style="display:flex;justify-content:space-between;gap:0.6rem">
+                <span>Progress <strong id="syncProgressLabel">@status.ProgressCompleted / @status.ProgressTotal</strong> <span id="syncProgressDetail">@(!string.IsNullOrWhiteSpace(status.CurrentTable) ? $"· {status.CurrentTargetName}: {status.CurrentTable}" : "")</span></span>
+                <strong id="syncProgressPercent">@status.ProgressPercent%</strong>
+            </div>
+            <div class="sync-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@status.ProgressPercent">
+                <div id="syncProgressBar" class="bar @(status.State == "Running" ? "is-run" : status.State == "Failed" ? "is-bad" : status.State == "Succeeded" ? "is-ok" : "")" style="width:@status.ProgressPercent%"></div>
             </div>
         </div>
-        <div class="d-flex gap-2">
-            <form method="post" asp-page-handler="SyncNow">
-                <button type="submit" class="btn btn-accent">Sync now</button>
-            </form>
-            <form method="post" asp-page-handler="StartService">
-                <button type="submit" class="btn btn-outline-secondary" disabled="@(!canStart)">Run sync service</button>
-            </form>
-            <form method="post" asp-page-handler="StopService">
-                <button type="submit" class="btn btn-outline-danger" disabled="@(!canStop)">Stop sync service</button>
-            </form>
-        </div>
+        <p class="run-line" id="runMessage">@status.Message</p>
+        <p class="hint">Double-click a server row in Last cycle for details.</p>
+        <dl class="meta">
+            <dt>Trigger</dt>
+            <dd id="triggerText">@(string.IsNullOrWhiteSpace(status.LastTrigger) ? "—" : status.LastTrigger)</dd>
+            <dt>Started</dt>
+            <dd id="startedText">@When(status.LastRunStartedUtc)</dd>
+            <dt>Finished</dt>
+            <dd id="finishedText">@When(status.LastRunFinishedUtc)</dd>
+            <dt>Duration</dt>
+            <dd id="durationText">@Duration()</dd>
+            <dt>Dry run</dt>
+            <dd id="dryRunText">@(status.DryRun ? "On" : "Off")</dd>
+        </dl>
+    </section>
+    <div class="desk-side">
+        <section class="plate" aria-labelledby="auto-title">
+            <div class="plate-head">
+                <div>
+                    <p class="eyebrow"><partial name="_Icon" model='"triggers"' /> 02 · Auto</p>
+                    <h2 id="auto-title">Times</h2>
+                </div>
+                <span class="pill @(settings.ScheduledSyncEnabled ? "on" : "off")">
+                    <partial name="_Icon" model='@(settings.ScheduledSyncEnabled ? "check" : "dot")' />
+                    <span>@(settings.ScheduledSyncEnabled ? "On" : "Off")</span>
+                </span>
+            </div>
+            @if (settings.Schedules.Count == 0)
+            {
+                <p class="hint">No times saved.</p>
+            }
+            else
+            {
+                <ul class="time-list">
+                    @foreach (var entry in settings.Schedules)
+                    {
+                        <li class="@(entry.Enabled ? "" : "off")">
+                            <span>
+                                <svg class="ico" aria-hidden="true"><use href="#ico-@(string.IsNullOrWhiteSpace(entry.Cron) ? "clock" : "cron")"></use></svg>
+                                @Describe(entry)
+                            </span>
+                            <span>@(entry.Enabled ? "armed" : "off")</span>
+                        </li>
+                    }
+                </ul>
+            }
+            <p class="hint">Next <strong id="nextScheduledText">@(settings.ScheduledSyncEnabled ? When(Model.NextScheduledRunUtc) : "off")</strong></p>
+            <a class="icon-btn" asp-page="/Settings" asp-fragment="auto">
+                <partial name="_Icon" model='"edit"' />
+                <span>Edit times</span>
+            </a>
+        </section>
+        <section class="plate" aria-labelledby="interval-title">
+            <div class="plate-head">
+                <div>
+                    <p class="eyebrow"><partial name="_Icon" model='"interval"' /> 03 · Interval</p>
+                    <h2 id="interval-title">Every @settings.IntervalValue @settings.IntervalUnit</h2>
+                </div>
+                <span class="pill @(settings.IntervalSyncEnabled ? "on" : "off")" id="intervalPill">
+                    <partial name="_Icon" model='@(settings.IntervalSyncEnabled ? "check" : "dot")' />
+                    <span>@(settings.IntervalSyncEnabled ? "On" : "Off")</span>
+                </span>
+            </div>
+            <p class="hint">@(settings.IntervalSyncEnabled ? "Armed. Missed ticks are not replayed." : "Off until you arm it. That is the default, because each cycle hashes every syncable table.")</p>
+            <p class="hint">Next <strong id="nextIntervalText">@(settings.IntervalSyncEnabled ? When(Model.NextIntervalRunUtc) : "off")</strong></p>
+            <a class="icon-btn" asp-page="/Settings" asp-fragment="interval">
+                <partial name="_Icon" model='"edit"' />
+                <span>Edit interval</span>
+            </a>
+        </section>
     </div>
 </div>
 
-<div class="panel mb-3">
-    <h2 class="h5 mb-1">Server sync results</h2>
-    <div class="form-hint mb-3">Double-click a row to open details.</div>
-    <div class="table-responsive">
-        <table class="table mb-0" id="serverResultsTable">
+<section class="ledger" aria-labelledby="last-title">
+    <div class="plate-head">
+        <div>
+            <p class="eyebrow"><partial name="_Icon" model='"ledger"' /> Last cycle</p>
+            <h2 id="last-title">What moved</h2>
+        </div>
+        <a class="icon-btn" asp-page="/Conflicts">
+            <partial name="_Icon" model='"conflicts"' />
+            <span>@(Model.Conflicts.LogFound ? $"{Model.Conflicts.PendingCount} pending in the recent log" : "No conflict log yet")</span>
+        </a>
+    </div>
+    <ul class="figures">
+        <li>
+            <span class="fig-num" id="figInserted">@status.RowsInserted</span>
+            <small><partial name="_Icon" model='"insert"' /> Inserted</small>
+        </li>
+        <li>
+            <span class="fig-num" id="figUpdated">@status.RowsUpdated</span>
+            <small><partial name="_Icon" model='"update"' /> Updated</small>
+        </li>
+        <li>
+            <span class="fig-num" id="figDeleted">@status.RowsDeleted</span>
+            <small><partial name="_Icon" model='"delete"' /> Deleted</small>
+        </li>
+        <li>
+            <a asp-page="/Conflicts">
+                <span class="fig-num" id="figConflicted">@status.RowsConflicted</span>
+                <small><partial name="_Icon" model='"conflicts"' /> Flagged</small>
+            </a>
+        </li>
+        <li>
+            <span class="fig-num" id="figBytes">@Bytes(status.EstimatedBytesTransferred)</span>
+            <small><partial name="_Icon" model='"bytes"' /> Sent</small>
+        </li>
+    </ul>
+    <div class="table-wrap">
+        <table class="ledger-table">
             <thead>
             <tr>
                 <th>Server</th>
                 <th>Role</th>
-                <th>IP / Database</th>
+                <th>Tables</th>
                 <th>Result</th>
+                <th>Note</th>
             </tr>
             </thead>
             <tbody id="serverResultsBody">
-            @if (Model.SyncStatus.Servers.Count == 0)
+            @if (status.Servers.Count == 0)
             {
                 <tr>
-                    <td colspan="4" class="text-muted">No sync results yet. Click Sync now.</td>
+                    <td colspan="5" class="muted">No cycle has finished yet.</td>
                 </tr>
             }
             else
             {
-                foreach (var s in Model.SyncStatus.Servers)
+                foreach (var server in status.Servers)
                 {
                     <tr class="server-row" style="cursor:pointer;"
-                        data-name="@s.Name"
-                        data-role="@(s.IsMain ? "MAIN" : "TARGET")"
-                        data-server="@s.Server"
-                        data-database="@s.Database"
-                        data-outcome="@s.Outcome"
-                        data-reason="@(s.Reason ?? "")"
-                        data-tables-ok="@s.TablesOk"
-                        data-tables-failed="@s.TablesFailed"
-                        data-connection-id="@s.ConnectionId">
-                        <td>@s.Name</td>
-                        <td>@(s.IsMain ? "MAIN" : "TARGET")</td>
-                        <td>@s.Server / @s.Database</td>
+                        data-name="@server.Name"
+                        data-role="@(server.IsMain ? "Source" : "Target")"
+                        data-server="@server.Server"
+                        data-database="@server.Database"
+                        data-outcome="@server.Outcome"
+                        data-reason="@(server.Reason ?? "")"
+                        data-tables-ok="@server.TablesOk"
+                        data-tables-failed="@server.TablesFailed"
+                        data-connection-id="@server.ConnectionId">
                         <td>
-                            @if (s.Outcome is "Synced" or "Source" or "Connected")
-                            {
-                                <span class="badge-main">@s.Outcome</span>
-                            }
-                            else
-                            {
-                                <span class="badge-target">@s.Outcome</span>
-                            }
+                            <strong>@server.Name</strong>
+                            <div class="mono muted">@server.Server / @server.Database</div>
                         </td>
+                        <td>
+                            <span class="pill @(server.IsMain ? "on" : "off")">
+                                <svg class="ico" aria-hidden="true"><use href="#ico-@(server.IsMain ? "star" : "link")"></use></svg>
+                                <span>@(server.IsMain ? "Source" : "Target")</span>
+                            </span>
+                        </td>
+                        <td class="mono">@server.TablesOk ok · @server.TablesFailed failed</td>
+                        <td>
+                            <span class="pill @Mark(server.Outcome)">
+                                <svg class="ico" aria-hidden="true"><use href="#ico-@OutcomeIcon(server.Outcome)"></use></svg>
+                                <span>@server.Outcome</span>
+                            </span>
+                        </td>
+                        <td>@server.Reason</td>
                     </tr>
                 }
             }
             </tbody>
         </table>
     </div>
-</div>
+    <p class="hint" style="margin-top:0.8rem">
+        <partial name="_Icon" model='"connections"' />
+        @Model.Configuration.Connections.Count connections · @enabled enabled · @(main?.Name ?? "No source") is Source · @targets @(targets == 1 ? "target" : "targets")
+    </p>
+</section>
 
-<div class="stat-grid mb-3">
-    <div class="stat">
-        <div class="label">Connections</div>
-        <div class="value">@Model.Configuration.Connections.Count</div>
+<footer class="worker">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"worker"' /> Worker</p>
+        <strong>@(Model.ServiceStatus.IsRunning ? "Running" : "Stopped")</strong>
+        <span class="muted">@(Model.ServiceStatus.UsesWindowsService ? "Windows service" : "Process")</span>
+        <p class="hint">Auto and interval need the worker. Sync now runs in this site when the lock is free.</p>
     </div>
-    <div class="stat">
-        <div class="label">Enabled</div>
-        <div class="value">@enabled</div>
+    <div class="worker-actions">
+        <form method="post" asp-page-handler="StartService">
+            <button type="submit" class="btn-ghost" disabled="@(!Model.ServiceStatus.CanStart)">
+                <partial name="_Icon" model='"play"' />
+                <span>Start worker</span>
+            </button>
+        </form>
+        <form method="post" asp-page-handler="StopService">
+            <button type="submit" class="btn-ghost" disabled="@(!Model.ServiceStatus.CanStop)">
+                <partial name="_Icon" model='"stop"' />
+                <span>Stop worker</span>
+            </button>
+        </form>
     </div>
-    <div class="stat">
-        <div class="label">Main</div>
-        <div class="value" style="font-size:1.05rem;">@(main?.Name ?? "Not set")</div>
-    </div>
-    <div class="stat">
-        <div class="label">Targets</div>
-        <div class="value">@targets</div>
-    </div>
-</div>
+</footer>
 
-<div class="modal fade" id="serverDetailModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title h5" id="detailTitle">Server details</h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <dl class="row mb-0 detail-list">
-                    <dt class="col-sm-4">Server</dt><dd class="col-sm-8" id="detailName"></dd>
-                    <dt class="col-sm-4">Role</dt><dd class="col-sm-8" id="detailRole"></dd>
-                    <dt class="col-sm-4">IP</dt><dd class="col-sm-8" id="detailServer"></dd>
-                    <dt class="col-sm-4">Database</dt><dd class="col-sm-8" id="detailDatabase"></dd>
-                    <dt class="col-sm-4">Result</dt><dd class="col-sm-8" id="detailOutcome"></dd>
-                    <dt class="col-sm-4">Tables OK</dt><dd class="col-sm-8" id="detailTablesOk"></dd>
-                    <dt class="col-sm-4">Tables failed</dt><dd class="col-sm-8" id="detailTablesFailed"></dd>
-                    <dt class="col-sm-4">Connection Id</dt><dd class="col-sm-8" id="detailConnectionId"></dd>
-                    <dt class="col-sm-4">Reason</dt><dd class="col-sm-8" id="detailReason"></dd>
-                </dl>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
+
+<dialog class="detail-dialog" id="serverDetailModal">
+    <div class="dialog-head">
+        <h2 class="h5 mb-0" id="detailTitle">Server details</h2>
+        <button type="button" class="icon-btn" id="detailClose"><partial name="_Icon" model='"x"' /><span>Close</span></button>
     </div>
-</div>
+    <div class="dialog-body">
+        <dl>
+            <dt>Server</dt><dd id="detailName"></dd>
+            <dt>Role</dt><dd id="detailRole"></dd>
+            <dt>Host</dt><dd id="detailServer"></dd>
+            <dt>Database</dt><dd id="detailDatabase"></dd>
+            <dt>Result</dt><dd id="detailOutcome"></dd>
+            <dt>Tables OK</dt><dd id="detailTablesOk"></dd>
+            <dt>Tables failed</dt><dd id="detailTablesFailed"></dd>
+            <dt>Connection Id</dt><dd id="detailConnectionId"></dd>
+            <dt>Reason</dt><dd id="detailReason"></dd>
+        </dl>
+    </div>
+</dialog>
 
 @section Scripts {
 <script>
 (function () {
     const banner = document.getElementById('syncResultBanner');
+    const statePill = document.getElementById('statePill');
+    const track = document.getElementById('runTrack');
+    const message = document.getElementById('runMessage');
+    const triggerText = document.getElementById('triggerText');
+    const startedText = document.getElementById('startedText');
+    const finishedText = document.getElementById('finishedText');
+    const durationText = document.getElementById('durationText');
+    const dryRunText = document.getElementById('dryRunText');
+    const nextScheduledText = document.getElementById('nextScheduledText');
+    const nextIntervalText = document.getElementById('nextIntervalText');
     const body = document.getElementById('serverResultsBody');
-    const progressPanel = document.getElementById('syncProgressPanel');
-    const progressLabel = document.getElementById('syncProgressLabel');
-    const progressDetail = document.getElementById('syncProgressDetail');
-    const progressPercent = document.getElementById('syncProgressPercent');
-    const progressBar = document.getElementById('syncProgressBar');
-    const progressTrack = progressBar ? progressBar.parentElement : null;
-    const detailModalEl = document.getElementById('serverDetailModal');
-    const detailModal = detailModalEl ? new bootstrap.Modal(detailModalEl) : null;
-    let notifiedSuccessKey = sessionStorage.getItem('syncSuccessKey') || '';
-    let pollTimer = null;
-    let serverCache = [];
+    const figs = {
+        inserted: document.getElementById('figInserted'),
+        updated: document.getElementById('figUpdated'),
+        deleted: document.getElementById('figDeleted'),
+        conflicted: document.getElementById('figConflicted'),
+        bytes: document.getElementById('figBytes')
+    };
+    let primed = false;
+    let seenKey = '';
+
+    function formatTime(value) {
+        if (!value) return '—';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+    }
+
+    function formatBytes(value) {
+        const n = Number(value) || 0;
+        if (n < 1024) return n + ' B';
+        if (n < 1048576) return (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB';
+        return (n / 1048576).toFixed(2).replace(/\.00$/, '') + ' MB';
+    }
+
+    function formatDuration(start, end) {
+        if (!start || !end) return '—';
+        const span = new Date(end) - new Date(start);
+        if (!Number.isFinite(span) || span < 0) return '—';
+        const seconds = Math.round(span / 1000);
+        if (seconds >= 3600) return Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
+        if (seconds >= 60) return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+        return seconds + 's';
+    }
 
     function escapeHtml(value) {
         return (value || '').toString()
@@ -174,11 +375,76 @@
             .replaceAll('"', '&quot;');
     }
 
+    function icon(name) {
+        return `<svg class="ico" aria-hidden="true" focusable="false"><use href="#ico-${name}"></use></svg>`;
+    }
+
+    function mark(outcome) {
+        if (outcome === 'Synced' || outcome === 'Source' || outcome === 'Connected') return 'mark-ok';
+        if (outcome === 'Failed') return 'mark-bad';
+        return 'mark-muted';
+    }
+
+    function outcomeIcon(outcome) {
+        if (outcome === 'Synced' || outcome === 'Connected') return 'check';
+        if (outcome === 'Source') return 'source';
+        if (outcome === 'Failed') return 'x';
+        return 'dot';
+    }
+
+    function pill(state) {
+        if (state === 'Running') return 'run';
+        if (state === 'Succeeded') return 'on';
+        if (state === 'Failed') return 'bad';
+        return 'off';
+    }
+
+    function stateIcon(state) {
+        if (state === 'Running') return 'sync';
+        if (state === 'Succeeded') return 'check';
+        if (state === 'Failed') return 'x';
+        if (state === 'Skipped') return 'cancel';
+        return 'dot';
+    }
+
+    function renderServers(servers) {
+        serverCache = servers || [];
+        if (!servers || servers.length === 0) {
+            body.innerHTML = '<tr><td colspan="5" class="muted">No cycle has finished yet.</td></tr>';
+            return;
+        }
+        body.innerHTML = servers.map((server, index) => {
+            const roleIcon = server.isMain ? 'star' : 'link';
+            const roleLabel = server.isMain ? 'Source' : 'Target';
+            const roleClass = server.isMain ? 'on' : 'off';
+            return `<tr class="server-row" style="cursor:pointer;" data-index="${index}">
+            <td><strong>${escapeHtml(server.name)}</strong><div class="mono muted">${escapeHtml(server.server)} / ${escapeHtml(server.database)}</div></td>
+            <td><span class="pill ${roleClass}">${icon(roleIcon)}<span>${roleLabel}</span></span></td>
+            <td class="mono">${server.tablesOk || 0} ok · ${server.tablesFailed || 0} failed</td>
+            <td><span class="pill ${mark(server.outcome)}">${icon(outcomeIcon(server.outcome))}<span>${escapeHtml(server.outcome)}</span></span></td>
+            <td>${escapeHtml(server.reason)}</td>
+        </tr>`;
+        }).join('');
+        body.querySelectorAll('tr.server-row').forEach(row => {
+            row.addEventListener('dblclick', () => openDetail(serverCache[Number(row.dataset.index)]));
+        });
+    }
+
+
+    const progressPanel = document.getElementById('syncProgressPanel');
+    const progressLabel = document.getElementById('syncProgressLabel');
+    const progressDetail = document.getElementById('syncProgressDetail');
+    const progressPercent = document.getElementById('syncProgressPercent');
+    const progressBar = document.getElementById('syncProgressBar');
+    const detailModal = document.getElementById('serverDetailModal');
+    const detailClose = document.getElementById('detailClose');
+    let serverCache = [];
+
     function openDetail(s) {
         if (!detailModal || !s) return;
         document.getElementById('detailTitle').textContent = s.name || 'Server details';
         document.getElementById('detailName').textContent = s.name || '—';
-        document.getElementById('detailRole').textContent = s.isMain ? 'MAIN' : 'TARGET';
+        document.getElementById('detailRole').textContent = s.isMain ? 'Source' : 'Target';
         document.getElementById('detailServer').textContent = s.server || '—';
         document.getElementById('detailDatabase').textContent = s.database || '—';
         document.getElementById('detailOutcome').textContent = s.outcome || '—';
@@ -186,87 +452,27 @@
         document.getElementById('detailTablesFailed').textContent = String(s.tablesFailed ?? 0);
         document.getElementById('detailConnectionId').textContent = s.connectionId || '—';
         document.getElementById('detailReason').textContent = s.reason || '—';
-        detailModal.show();
+        if (typeof detailModal.showModal === 'function') detailModal.showModal();
     }
-
-    function bindRowClicks() {
-        body.querySelectorAll('tr.server-row').forEach(row => {
-            row.addEventListener('dblclick', () => {
-                openDetail({
-                    name: row.dataset.name,
-                    isMain: row.dataset.role === 'MAIN',
-                    server: row.dataset.server,
-                    database: row.dataset.database,
-                    outcome: row.dataset.outcome,
-                    reason: row.dataset.reason,
-                    tablesOk: row.dataset.tablesOk,
-                    tablesFailed: row.dataset.tablesFailed,
-                    connectionId: row.dataset.connectionId
-                });
-            });
-        });
-    }
-
-    function renderServers(servers) {
-        serverCache = servers || [];
-        if (!servers || servers.length === 0) {
-            body.innerHTML = '<tr><td colspan="4" class="text-muted">No sync results yet. Click Sync now.</td></tr>';
-            return;
-        }
-
-        body.innerHTML = servers.map((s, index) => {
-            const role = s.isMain ? 'MAIN' : 'TARGET';
-            const badgeClass = (s.outcome === 'Synced' || s.outcome === 'Source' || s.outcome === 'Connected')
-                ? 'badge-main' : 'badge-target';
-            return `<tr class="server-row" style="cursor:pointer;" data-index="${index}">
-                <td>${escapeHtml(s.name)}</td>
-                <td>${role}</td>
-                <td>${escapeHtml(s.server)} / ${escapeHtml(s.database)}</td>
-                <td><span class="${badgeClass}">${escapeHtml(s.outcome)}</span></td>
-            </tr>`;
-        }).join('');
-
-        body.querySelectorAll('tr.server-row').forEach(row => {
-            row.addEventListener('dblclick', () => {
-                const idx = Number(row.dataset.index);
-                openDetail(serverCache[idx]);
-            });
-        });
-    }
+    if (detailClose) detailClose.addEventListener('click', () => detailModal.close());
 
     function renderProgress(status) {
         if (!progressPanel || !progressBar) return;
-
         const running = status.state === 'Running';
         const total = Number(status.progressTotal || 0);
         const completed = Number(status.progressCompleted || 0);
         const percent = Math.max(0, Math.min(100, Number(status.progressPercent || 0)));
-        const show = running || total > 0;
-
-        progressPanel.classList.toggle('d-none', !show);
-        progressLabel.textContent = total > 0 ? `${completed} / ${total}` : (running ? 'starting…' : '—');
-        progressPercent.textContent = `${percent}%`;
-        progressBar.style.width = `${percent}%`;
-        progressBar.classList.toggle('progress-bar-animated', running);
-        progressBar.classList.toggle('bg-danger', status.state === 'Failed');
-        progressBar.classList.toggle('bg-success', status.state === 'Succeeded');
-        if (progressTrack) {
-            progressTrack.setAttribute('aria-valuenow', String(percent));
-        }
-
+        progressPanel.classList.toggle('d-none', !(running || total > 0));
+        progressLabel.textContent = total > 0 ? (completed + ' / ' + total) : (running ? 'starting…' : '—');
+        progressPercent.textContent = percent + '%';
+        progressBar.style.width = percent + '%';
+        progressBar.className = 'bar' + (running ? ' is-run' : status.state === 'Failed' ? ' is-bad' : status.state === 'Succeeded' ? ' is-ok' : '');
         if (status.currentTable) {
-            const target = status.currentTargetName ? `${status.currentTargetName}: ` : '';
-            progressDetail.textContent = ` · ${target}${status.currentTable}`;
-        } else if (running) {
-            progressDetail.textContent = ' · working…';
+            const target = status.currentTargetName ? (status.currentTargetName + ': ') : '';
+            progressDetail.textContent = ' · ' + target + status.currentTable;
         } else {
-            progressDetail.textContent = '';
+            progressDetail.textContent = running ? ' · working…' : '';
         }
-    }
-
-    function schedulePoll(isRunning) {
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = setInterval(refreshStatus, isRunning ? 1000 : 4000);
     }
 
     async function refreshStatus() {
@@ -274,39 +480,61 @@
             const response = await fetch('?handler=SyncStatus', { cache: 'no-store' });
             if (!response.ok) return;
             const status = await response.json();
-
+            const state = status.state || 'Idle';
+            statePill.className = 'pill ' + pill(state);
+            statePill.innerHTML = `${icon(stateIcon(state))}<span>${escapeHtml(state)}</span>`;
+            track.dataset.state = state;
+            message.textContent = status.message || '';
+            triggerText.textContent = status.lastTrigger || '—';
+            startedText.textContent = formatTime(status.lastRunStartedUtc);
+            finishedText.textContent = formatTime(status.lastRunFinishedUtc);
+            durationText.textContent = formatDuration(status.lastRunStartedUtc, status.lastRunFinishedUtc);
+            dryRunText.textContent = status.dryRun ? 'On' : 'Off';
+            nextScheduledText.textContent = status.scheduledSyncEnabled ? formatTime(status.nextScheduledRunUtc) : 'off';
+            nextIntervalText.textContent = status.intervalSyncEnabled ? formatTime(status.nextIntervalRunUtc) : 'off';
+            figs.inserted.textContent = status.rowsInserted || 0;
+            figs.updated.textContent = status.rowsUpdated || 0;
+            figs.deleted.textContent = status.rowsDeleted || 0;
+            figs.conflicted.textContent = status.rowsConflicted || 0;
+            figs.bytes.textContent = formatBytes(status.estimatedBytesTransferred);
             renderServers(status.servers || []);
             renderProgress(status);
-            schedulePoll(status.state === 'Running');
 
-            const key = (status.finishedAtUtc || '') + '|' + (status.state || '');
-            if (status.state === 'Succeeded' && key !== notifiedSuccessKey) {
-                banner.className = 'alert alert-success';
-                banner.textContent = 'Sync completed successfully.';
-                banner.classList.remove('d-none');
-                notifiedSuccessKey = key;
-                sessionStorage.setItem('syncSuccessKey', key);
-            } else if (status.state === 'Failed' && key !== notifiedSuccessKey) {
-                banner.className = 'alert alert-danger';
-                banner.textContent = status.message || 'Sync failed.';
-                banner.classList.remove('d-none');
-                notifiedSuccessKey = key;
-                sessionStorage.setItem('syncSuccessKey', key);
-            } else if (status.state === 'Running') {
+            const key = (status.lastRunFinishedUtc || '') + '|' + state;
+            if (!primed) {
+                primed = true;
+                seenKey = key;
+            }
+            if (state === 'Running') {
                 banner.className = 'alert alert-info';
-                banner.textContent = 'Sync in progress…';
+                banner.innerHTML = `${icon('sync')}<span>${escapeHtml(status.message || 'Differential sync is in progress.')}</span>`;
                 banner.classList.remove('d-none');
-            } else if (status.state === 'Skipped') {
-                banner.className = 'alert alert-warning';
-                banner.textContent = status.message || 'Sync skipped.';
+            } else if (key !== seenKey && (state === 'Succeeded' || state === 'Failed' || state === 'Skipped')) {
+                seenKey = key;
+                const kind = state === 'Succeeded' ? 'success' : state === 'Failed' ? 'danger' : 'warning';
+                const glyph = state === 'Succeeded' ? 'check' : state === 'Failed' ? 'x' : 'cancel';
+                banner.className = 'alert alert-' + kind;
+                banner.innerHTML = `${icon(glyph)}<span>${escapeHtml(status.message || state)}</span>`;
                 banner.classList.remove('d-none');
             }
         } catch (e) { }
     }
 
-    bindRowClicks();
+    document.querySelectorAll('#serverResultsBody tr.server-row').forEach(row => {
+        row.addEventListener('dblclick', () => openDetail({
+            name: row.dataset.name,
+            isMain: row.dataset.role === 'Source',
+            server: row.dataset.server,
+            database: row.dataset.database,
+            outcome: row.dataset.outcome,
+            reason: row.dataset.reason,
+            tablesOk: row.dataset.tablesOk,
+            tablesFailed: row.dataset.tablesFailed,
+            connectionId: row.dataset.connectionId
+        }));
+    });
     refreshStatus();
-    schedulePoll(false);
+    setInterval(refreshStatus, 2500);
 })();
 </script>
 }
