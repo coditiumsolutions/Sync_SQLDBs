@@ -1,7 +1,7 @@
 @page "{id?}"
 @model DatabaseSync.Admin.Pages.Connections.EditModel
 @{
-    ViewData["Title"] = Model.IsNew ? "Add connection" : "Edit connection";
+    ViewData["Title"] = Model.IsNew ? "Add Server" : "Edit Server";
 }
 
 <form method="post">
@@ -34,7 +34,7 @@
             <div>
                 <label class="check">
                     <input asp-for="Input.IsMain" />
-                    <span><partial name="_Icon" model='"star"' /> Nominate as Main</span>
+                    <span><partial name="_Icon" model='"star"' /> Nominate as Source</span>
                 </label>
                 <label class="check">
                     <input asp-for="Input.IsEnabled" />
@@ -58,6 +58,13 @@
                 <span asp-validation-for="Input.Database" class="field-validation-error"></span>
             </div>
         </div>
+        @if (!string.IsNullOrWhiteSpace(Model.Input.DatabaseName))
+        {
+            <div class="field" style="max-width:20rem">
+                <label class="line-label" asp-for="Input.DatabaseName"></label>
+                <input asp-for="Input.DatabaseName" class="line" />
+            </div>
+        }
         <div class="field" style="max-width:12rem">
             <label class="line-label" asp-for="Input.ConnectionTimeoutSeconds"></label>
             <input asp-for="Input.ConnectionTimeoutSeconds" class="line" />

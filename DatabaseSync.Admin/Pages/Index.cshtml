@@ -96,7 +96,17 @@
             </button>
         </form>
         <div class="track" id="runTrack" data-state="@status.State" aria-hidden="true"><span class="track-fill"></span></div>
+        <div id="syncProgressPanel" class="sync-progress @(status.State == "Running" || status.ProgressTotal > 0 ? "" : "d-none")">
+            <div class="hint" style="display:flex;justify-content:space-between;gap:0.6rem">
+                <span>Progress <strong id="syncProgressLabel">@status.ProgressCompleted / @status.ProgressTotal</strong> <span id="syncProgressDetail">@(!string.IsNullOrWhiteSpace(status.CurrentTable) ? $"· {status.CurrentTargetName}: {status.CurrentTable}" : "")</span></span>
+                <strong id="syncProgressPercent">@status.ProgressPercent%</strong>
+            </div>
+            <div class="sync-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@status.ProgressPercent">
+                <div id="syncProgressBar" class="bar @(status.State == "Running" ? "is-run" : status.State == "Failed" ? "is-bad" : status.State == "Succeeded" ? "is-ok" : "")" style="width:@status.ProgressPercent%"></div>
+            </div>
+        </div>
         <p class="run-line" id="runMessage">@status.Message</p>
+        <p class="hint">Double-click a server row in Last cycle for details.</p>
         <dl class="meta">
             <dt>Trigger</dt>
             <dd id="triggerText">@(string.IsNullOrWhiteSpace(status.LastTrigger) ? "—" : status.LastTrigger)</dd>
@@ -225,7 +235,16 @@
             {
                 foreach (var server in status.Servers)
                 {
-                    <tr>
+                    <tr class="server-row" style="cursor:pointer;"
+                        data-name="@server.Name"
+                        data-role="@(server.IsMain ? "Source" : "Target")"
+                        data-server="@server.Server"
+                        data-database="@server.Database"
+                        data-outcome="@server.Outcome"
+                        data-reason="@(server.Reason ?? "")"
+                        data-tables-ok="@server.TablesOk"
+                        data-tables-failed="@server.TablesFailed"
+                        data-connection-id="@server.ConnectionId">
                         <td>
                             <strong>@server.Name</strong>
                             <div class="mono muted">@server.Server / @server.Database</div>
@@ -233,7 +252,7 @@
                         <td>
                             <span class="pill @(server.IsMain ? "on" : "off")">
                                 <svg class="ico" aria-hidden="true"><use href="#ico-@(server.IsMain ? "star" : "link")"></use></svg>
-                                <span>@(server.IsMain ? "Main" : "Target")</span>
+                                <span>@(server.IsMain ? "Source" : "Target")</span>
                             </span>
                         </td>
                         <td class="mono">@server.TablesOk ok · @server.TablesFailed failed</td>
@@ -252,7 +271,7 @@
     </div>
     <p class="hint" style="margin-top:0.8rem">
         <partial name="_Icon" model='"connections"' />
-        @Model.Configuration.Connections.Count connections · @enabled enabled · @(main?.Name ?? "No main") is the source · @targets @(targets == 1 ? "target" : "targets")
+        @Model.Configuration.Connections.Count connections · @enabled enabled · @(main?.Name ?? "No source") is Source · @targets @(targets == 1 ? "target" : "targets")
     </p>
 </section>
 
@@ -278,6 +297,27 @@
         </form>
     </div>
 </footer>
+
+
+<dialog class="detail-dialog" id="serverDetailModal">
+    <div class="dialog-head">
+        <h2 class="h5 mb-0" id="detailTitle">Server details</h2>
+        <button type="button" class="icon-btn" id="detailClose"><partial name="_Icon" model='"x"' /><span>Close</span></button>
+    </div>
+    <div class="dialog-body">
+        <dl>
+            <dt>Server</dt><dd id="detailName"></dd>
+            <dt>Role</dt><dd id="detailRole"></dd>
+            <dt>Host</dt><dd id="detailServer"></dd>
+            <dt>Database</dt><dd id="detailDatabase"></dd>
+            <dt>Result</dt><dd id="detailOutcome"></dd>
+            <dt>Tables OK</dt><dd id="detailTablesOk"></dd>
+            <dt>Tables failed</dt><dd id="detailTablesFailed"></dd>
+            <dt>Connection Id</dt><dd id="detailConnectionId"></dd>
+            <dt>Reason</dt><dd id="detailReason"></dd>
+        </dl>
+    </div>
+</dialog>
 
 @section Scripts {
 <script>
@@ -368,15 +408,16 @@
     }
 
     function renderServers(servers) {
+        serverCache = servers || [];
         if (!servers || servers.length === 0) {
             body.innerHTML = '<tr><td colspan="5" class="muted">No cycle has finished yet.</td></tr>';
             return;
         }
-        body.innerHTML = servers.map(server => {
+        body.innerHTML = servers.map((server, index) => {
             const roleIcon = server.isMain ? 'star' : 'link';
-            const roleLabel = server.isMain ? 'Main' : 'Target';
+            const roleLabel = server.isMain ? 'Source' : 'Target';
             const roleClass = server.isMain ? 'on' : 'off';
-            return `<tr>
+            return `<tr class="server-row" style="cursor:pointer;" data-index="${index}">
             <td><strong>${escapeHtml(server.name)}</strong><div class="mono muted">${escapeHtml(server.server)} / ${escapeHtml(server.database)}</div></td>
             <td><span class="pill ${roleClass}">${icon(roleIcon)}<span>${roleLabel}</span></span></td>
             <td class="mono">${server.tablesOk || 0} ok · ${server.tablesFailed || 0} failed</td>
@@ -384,6 +425,54 @@
             <td>${escapeHtml(server.reason)}</td>
         </tr>`;
         }).join('');
+        body.querySelectorAll('tr.server-row').forEach(row => {
+            row.addEventListener('dblclick', () => openDetail(serverCache[Number(row.dataset.index)]));
+        });
+    }
+
+
+    const progressPanel = document.getElementById('syncProgressPanel');
+    const progressLabel = document.getElementById('syncProgressLabel');
+    const progressDetail = document.getElementById('syncProgressDetail');
+    const progressPercent = document.getElementById('syncProgressPercent');
+    const progressBar = document.getElementById('syncProgressBar');
+    const detailModal = document.getElementById('serverDetailModal');
+    const detailClose = document.getElementById('detailClose');
+    let serverCache = [];
+
+    function openDetail(s) {
+        if (!detailModal || !s) return;
+        document.getElementById('detailTitle').textContent = s.name || 'Server details';
+        document.getElementById('detailName').textContent = s.name || '—';
+        document.getElementById('detailRole').textContent = s.isMain ? 'Source' : 'Target';
+        document.getElementById('detailServer').textContent = s.server || '—';
+        document.getElementById('detailDatabase').textContent = s.database || '—';
+        document.getElementById('detailOutcome').textContent = s.outcome || '—';
+        document.getElementById('detailTablesOk').textContent = String(s.tablesOk ?? 0);
+        document.getElementById('detailTablesFailed').textContent = String(s.tablesFailed ?? 0);
+        document.getElementById('detailConnectionId').textContent = s.connectionId || '—';
+        document.getElementById('detailReason').textContent = s.reason || '—';
+        if (typeof detailModal.showModal === 'function') detailModal.showModal();
+    }
+    if (detailClose) detailClose.addEventListener('click', () => detailModal.close());
+
+    function renderProgress(status) {
+        if (!progressPanel || !progressBar) return;
+        const running = status.state === 'Running';
+        const total = Number(status.progressTotal || 0);
+        const completed = Number(status.progressCompleted || 0);
+        const percent = Math.max(0, Math.min(100, Number(status.progressPercent || 0)));
+        progressPanel.classList.toggle('d-none', !(running || total > 0));
+        progressLabel.textContent = total > 0 ? (completed + ' / ' + total) : (running ? 'starting…' : '—');
+        progressPercent.textContent = percent + '%';
+        progressBar.style.width = percent + '%';
+        progressBar.className = 'bar' + (running ? ' is-run' : status.state === 'Failed' ? ' is-bad' : status.state === 'Succeeded' ? ' is-ok' : '');
+        if (status.currentTable) {
+            const target = status.currentTargetName ? (status.currentTargetName + ': ') : '';
+            progressDetail.textContent = ' · ' + target + status.currentTable;
+        } else {
+            progressDetail.textContent = running ? ' · working…' : '';
+        }
     }
 
     async function refreshStatus() {
@@ -409,6 +498,7 @@
             figs.conflicted.textContent = status.rowsConflicted || 0;
             figs.bytes.textContent = formatBytes(status.estimatedBytesTransferred);
             renderServers(status.servers || []);
+            renderProgress(status);
 
             const key = (status.lastRunFinishedUtc || '') + '|' + state;
             if (!primed) {
@@ -430,6 +520,19 @@
         } catch (e) { }
     }
 
+    document.querySelectorAll('#serverResultsBody tr.server-row').forEach(row => {
+        row.addEventListener('dblclick', () => openDetail({
+            name: row.dataset.name,
+            isMain: row.dataset.role === 'Source',
+            server: row.dataset.server,
+            database: row.dataset.database,
+            outcome: row.dataset.outcome,
+            reason: row.dataset.reason,
+            tablesOk: row.dataset.tablesOk,
+            tablesFailed: row.dataset.tablesFailed,
+            connectionId: row.dataset.connectionId
+        }));
+    });
     refreshStatus();
     setInterval(refreshStatus, 2500);
 })();

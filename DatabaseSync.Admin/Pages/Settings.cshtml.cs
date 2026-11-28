@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using DatabaseSync.Admin.Services;
+using DatabaseSync.Core.Enums;
 using DatabaseSync.Core.Interfaces;
 using DatabaseSync.Core.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -12,10 +13,12 @@ public class SettingsModel : PageModel
     public static readonly string[] WeekDays = TriggerSettingsEditor.WeekDays;
 
     private readonly ISyncConfigStore _configStore;
+    private readonly AuditService _audit;
 
-    public SettingsModel(ISyncConfigStore configStore)
+    public SettingsModel(ISyncConfigStore configStore, AuditService audit)
     {
         _configStore = configStore;
+        _audit = audit;
     }
 
     public bool OneWaySyncEnabled { get; private set; } = true;
@@ -69,6 +72,12 @@ public class SettingsModel : PageModel
         var config = await _configStore.GetAsync();
         TriggerSettingsEditor.Apply(config.SyncSettings, Input);
         await _configStore.SaveAsync(config);
+        var saved = config.SyncSettings;
+        await _audit.WriteAsync(
+            User,
+            "SaveSettings",
+            "Settings",
+            $"Scheduled={saved.ScheduledSyncEnabled}, Interval={saved.IntervalSyncEnabled}, DryRun={saved.DryRun}");
         TempData["StatusMessage"] =
             "Triggers saved. Sync now stays on the desk. Auto and interval run only while the worker is running, and only one cycle runs at a time.";
         return RedirectToPage();

@@ -1,0 +1,213 @@
+@page
+@model DatabaseSync.Admin.Pages.InstancesModel
+@{
+    ViewData["Title"] = "Databases";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"folder"' /> Fleet</p>
+        <h1>Databases</h1>
+        <p class="lede">
+            Run <strong>one database at a time</strong> on shared port <strong>@Model.SharedPort</strong>
+            (<span class="mono">@Model.SharedAdminUrl</span>).
+            Starting a database stops any other running database first.
+        </p>
+    </div>
+    <div class="split-actions">
+        <button type="button" class="btn-ink" data-bs-toggle="modal" data-bs-target="#addInstanceModal">
+            <partial name="_Icon" model='"plus"' />
+            <span>Add database</span>
+        </button>
+    </div>
+</div>
+
+@if (Model.Editing is not null)
+{
+    <section class="plate section">
+        <div class="plate-head">
+            <div>
+                <p class="eyebrow"><partial name="_Icon" model='"edit"' /> Edit</p>
+                <h2>Edit database</h2>
+            </div>
+        </div>
+        <form method="post" asp-page-handler="Edit">
+            <input type="hidden" asp-for="OriginalName" />
+            <div class="grid-3">
+                <div class="field">
+                    <label class="line-label" asp-for="Name">Name</label>
+                    <input class="line" asp-for="Name" required pattern="[A-Za-z0-9_\-]+" />
+                    <p class="hint">Rename moves the instance folder. Stop the instance before renaming.</p>
+                </div>
+                <div class="field">
+                    <label class="line-label" asp-for="DatabaseHint">Database Hint</label>
+                    <input class="line" asp-for="DatabaseHint" />
+                    <p class="hint">Also updates Database on connections in sync-config when possible.</p>
+                </div>
+                <div class="field" style="display:flex;align-items:flex-end;gap:0.55rem;flex-wrap:wrap;">
+                    <button type="submit" class="btn-ink">
+                        <partial name="_Icon" model='"save"' />
+                        <span>Save</span>
+                    </button>
+                    <a class="btn-ghost" asp-page="/Instances">
+                        <partial name="_Icon" model='"x"' />
+                        <span>Cancel</span>
+                    </a>
+                </div>
+            </div>
+        </form>
+        @if (!Model.Editing.IsCurrent)
+        {
+            <form method="post" asp-page-handler="Delete"
+                  onsubmit="return confirm('Delete instance @Model.Editing.Name? This removes its folder and config.');">
+                <input type="hidden" name="Name" value="@Model.Editing.Name" />
+                <button type="submit" class="icon-btn danger">
+                    <partial name="_Icon" model='"trash"' />
+                    <span>Delete this instance</span>
+                </button>
+            </form>
+        }
+    </section>
+}
+
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"ledger"' /> Roster</p>
+    @if (Model.Instances.Count == 0)
+    {
+        <p class="empty">No databases yet. Click <strong>Add database</strong> to create one.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="ledger-table">
+                <thead>
+                <tr>
+                    <th>Database</th>
+                    <th>Database Hint</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var i in Model.Instances)
+                {
+                    <tr>
+                        <td>
+                            <strong>@i.Name</strong>
+                            @if (i.IsRunning)
+                            {
+                                <span class="pill on">
+                                    <partial name="_Icon" model='"check"' />
+                                    <span>Active Database</span>
+                                </span>
+                            }
+                        </td>
+                        <td>@i.DatabaseHint</td>
+                        <td>
+                            @if (i.IsRunning)
+                            {
+                                <span>Active Database — <strong>@i.Name</strong></span>
+                            }
+                            else
+                            {
+                                <span class="muted">Stopped</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <a class="icon-btn" asp-page="/Instances" asp-route-edit="@i.Name">
+                                    <partial name="_Icon" model='"edit"' />
+                                    <span>Edit</span>
+                                </a>
+
+                                @if (!i.IsCurrent)
+                                {
+                                    <form method="post" asp-page-handler="Delete"
+                                          onsubmit="return confirm('Delete instance @i.Name? This removes its folder and config.');">
+                                        <input type="hidden" name="Name" value="@i.Name" />
+                                        <button type="submit" class="icon-btn danger">
+                                            <partial name="_Icon" model='"trash"' />
+                                            <span>Delete</span>
+                                        </button>
+                                    </form>
+                                }
+
+                                @if (i.IsRunning)
+                                {
+                                    <form method="post" asp-page-handler="Stop">
+                                        <input type="hidden" name="Name" value="@i.Name" />
+                                        <button type="submit" class="icon-btn"
+                                                onclick="return confirm('Stop @i.Name?');">
+                                            <partial name="_Icon" model='"stop"' />
+                                            <span>Stop</span>
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-page-handler="Start">
+                                        <input type="hidden" name="Name" value="@i.Name" />
+                                        <button type="submit" class="icon-btn"
+                                                onclick="return confirm('Start @i.Name on port @Model.SharedPort? Any other instance will be stopped.');">
+                                            <partial name="_Icon" model='"play"' />
+                                            <span>Start</span>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="modal fade" id="addInstanceModal" tabindex="-1" aria-labelledby="addInstanceLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" asp-page-handler="Add" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addInstanceLabel">Add database</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="field">
+                    <label class="line-label" for="addName">Name</label>
+                    <input class="line" id="addName" name="Name" required
+                           pattern="[A-Za-z0-9_\-]+" placeholder="e.g. POS" />
+                    <p class="hint">Letters, numbers, underscore, hyphen.</p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label class="line-label" for="addDb">Database Hint</label>
+                    <input class="line" id="addDb" name="DatabaseHint" placeholder="e.g. RND_POS_Sync" />
+                    <p class="hint">Used as the default database name in the new sync-config.</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-ghost" data-bs-dismiss="modal">
+                    <partial name="_Icon" model='"x"' />
+                    <span>Cancel</span>
+                </button>
+                <button type="submit" class="btn-ink">
+                    <partial name="_Icon" model='"plus"' />
+                    <span>Add</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        @if (TempData["SwitchingProduct"] as string == "1")
+        {
+            <text>
+            var url = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(TempData["SwitchUrl"] as string ?? Model.SharedAdminUrl));
+            setTimeout(function () { window.location.href = url; }, 4000);
+            </text>
+        }
+    })();
+</script>
+}

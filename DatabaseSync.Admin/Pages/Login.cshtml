@@ -1,0 +1,54 @@
+@page
+@model DatabaseSync.Admin.Pages.LoginModel
+@{
+    Layout = null;
+    ViewData["Title"] = "Login";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - Coditium Sync Desk</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<partial name="_IconSprites" />
+<div class="login-shell">
+    <div class="login-card">
+        <p class="eyebrow"><partial name="_Icon" model='"auth"' /> Coditium</p>
+        <h1>Sync desk</h1>
+        <p class="lede">Sign in to manage synchronisation.</p>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger" role="alert">
+                <partial name="_Icon" model='"alert"' />
+                <span>@Model.ErrorMessage</span>
+            </div>
+        }
+
+        <form method="post" style="margin-top:1rem">
+            <div class="field">
+                <label class="line-label" asp-for="Input.UserName"></label>
+                <input asp-for="Input.UserName" class="line" autofocus autocomplete="username" />
+                <span asp-validation-for="Input.UserName" class="field-validation-error"></span>
+            </div>
+            <div class="field" style="margin-top:0.8rem">
+                <label class="line-label" asp-for="Input.Password"></label>
+                <input asp-for="Input.Password" class="line" autocomplete="current-password" />
+                <span asp-validation-for="Input.Password" class="field-validation-error"></span>
+            </div>
+            <label class="check" style="margin-top:0.9rem">
+                <input asp-for="Input.RememberMe" />
+                <span>Keep me signed in on this device</span>
+            </label>
+            <button type="submit" class="btn-ink" style="width:100%;margin-top:1rem;justify-content:center">
+                <partial name="_Icon" model='"check"' />
+                <span>Sign in</span>
+            </button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

@@ -2,14 +2,14 @@
 @using DatabaseSync.Admin.Services
 @model DatabaseSync.Admin.Pages.Connections.IndexModel
 @{
-    ViewData["Title"] = "Connections";
+    ViewData["Title"] = "Servers";
 }
 
 <div class="page-head">
     <div>
         <p class="eyebrow"><partial name="_Icon" model='"connections"' /> Topology</p>
-        <h1>Connections</h1>
-        <p class="lede">One connection is Main. Every other enabled connection is a target. Main's rows win.</p>
+        <h1>Servers</h1>
+        <p class="lede">Nominate any server as Source. Every other enabled server is a sync target. Source rows win.</p>
     </div>
     <div class="split-actions">
         <form method="post" asp-page-handler="TestAll">
@@ -20,14 +20,14 @@
         </form>
         <a class="btn-ink" asp-page="./Edit">
             <partial name="_Icon" model='"plus"' />
-            <span>Add connection</span>
+            <span>Add Server</span>
         </a>
     </div>
 </div>
 
 @if (Model.Connections.Count == 0)
 {
-    <p class="empty">No connections yet.</p>
+    <p class="empty">No servers yet.</p>
 }
 else
 {
@@ -54,7 +54,7 @@ else
                     {
                         <span class="pill on">
                             <partial name="_Icon" model='"star"' />
-                            <span>Main</span>
+                            <span>Source</span>
                         </span>
                     }
                     else
@@ -79,11 +79,8 @@ else
                     <form method="post" asp-page-handler="SetEnabled" class="enable-form">
                         <input type="hidden" name="id" value="@connection.Id" />
                         <input type="hidden" name="enabled" value="@(connection.IsEnabled ? "true" : "false")" class="enabled-value" />
-                        <label class="arm arm-compact">
-                            <input type="checkbox"
-                                   checked="@connection.IsEnabled"
-                                   onchange="this.form.querySelector('.enabled-value').value = this.checked ? 'true' : 'false'; this.form.submit();"
-                                   aria-label="@(connection.IsEnabled ? $"Disable {connection.Name}" : $"Enable {connection.Name}")" />
+                        <label class="arm" title="@(connection.IsEnabled ? "Enabled" : "Disabled")">
+                            <input type="checkbox" class="enable-toggle" checked="@connection.IsEnabled" />
                             <span class="arm-ui" aria-hidden="true"></span>
                             <span class="hint">@(connection.IsEnabled ? "On" : "Off")</span>
                         </label>
@@ -91,7 +88,7 @@ else
                 </td>
                 <td>
                     <div class="row-actions">
-                        <a class="icon-btn" asp-page="./Edit" asp-route-id="@connection.Id" title="Edit">
+                        <a class="icon-btn" asp-page="./Edit" asp-route-id="@connection.Id">
                             <partial name="_Icon" model='"edit"' />
                             <span>Edit</span>
                         </a>
@@ -106,13 +103,13 @@ else
                         {
                             <form method="post" asp-page-handler="SetMain">
                                 <input type="hidden" name="id" value="@connection.Id" />
-                                <button class="icon-btn" type="submit" title="Make main">
+                                <button class="icon-btn" type="submit" title="Make Source">
                                     <partial name="_Icon" model='"star"' />
-                                    <span>Make main</span>
+                                    <span>Make Source</span>
                                 </button>
                             </form>
                         }
-                        <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this connection?');">
+                        <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete this server?');">
                             <input type="hidden" name="id" value="@connection.Id" />
                             <button class="icon-btn danger" type="submit" title="Delete">
                                 <partial name="_Icon" model='"trash"' />
@@ -126,4 +123,20 @@ else
         </tbody>
     </table>
     </div>
+}
+
+@section Scripts {
+<script>
+(function () {
+    document.querySelectorAll('.enable-form').forEach(form => {
+        const toggle = form.querySelector('.enable-toggle');
+        const hidden = form.querySelector('.enabled-value');
+        if (!toggle || !hidden) return;
+        toggle.addEventListener('change', () => {
+            hidden.value = toggle.checked ? 'true' : 'false';
+            form.submit();
+        });
+    });
+})();
+</script>
 }

@@ -1,5 +1,8 @@
-﻿@inject DatabaseSync.Core.Interfaces.ISyncConfigStore ConfigStore
+@using DatabaseSync.Admin.Services
+@inject DatabaseSync.Core.Interfaces.ISyncConfigStore ConfigStore
+@inject ActiveInstanceInfo ActiveInstance
 @{
+    ActiveInstance.Refresh();
     var path = Context.Request.Path.Value ?? "/";
     string Here(string prefix) =>
         path.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
@@ -26,13 +29,21 @@
             <span class="brand-name">Sync desk</span>
         </a>
         <nav class="nav-links">
-            <a class="@desk" asp-page="/Index">
-                <partial name="_Icon" model='"desk"' />
-                <span>Desk</span>
+            <a class="@Here("/Projects")" asp-page="/Projects/Index">
+                <partial name="_Icon" model='"cycle"' />
+                <span>Synchronization</span>
             </a>
             <a class="@Here("/Connections")" asp-page="/Connections/Index">
                 <partial name="_Icon" model='"connections"' />
-                <span>Connections</span>
+                <span>Servers</span>
+            </a>
+            <a class="@Here("/Instances")" asp-page="/Instances">
+                <partial name="_Icon" model='"endpoint"' />
+                <span>Databases</span>
+            </a>
+            <a class="@desk" asp-page="/Index">
+                <partial name="_Icon" model='"desk"' />
+                <span>Desk</span>
             </a>
             <a class="@Here("/Settings")" asp-page="/Settings">
                 <partial name="_Icon" model='"triggers"' />
@@ -42,8 +53,44 @@
                 <partial name="_Icon" model='"conflicts"' />
                 <span>Conflicts</span>
             </a>
+            <div class="nav-more">
+                <button type="button" class="nav-more-toggle" aria-expanded="false" aria-haspopup="true">Other</button>
+                <div class="nav-more-menu" hidden>
+                    <a asp-page="/Tables"><partial name="_Icon" model='"ledger"' /><span>Tables</span></a>
+                    <a asp-page="/History"><partial name="_Icon" model='"log"' /><span>History</span></a>
+                    <a asp-page="/Summary"><partial name="_Icon" model='"worker"' /><span>Summary</span></a>
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <a asp-page="/Users"><partial name="_Icon" model='"identity"' /><span>Users</span></a>
+                    }
+                </div>
+            </div>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form method="post" asp-page="/Logout" class="nav-logout">
+                    <button type="submit" class="icon-btn" title="Sign out @User.Identity.Name">
+                        <partial name="_Icon" model='"x"' />
+                        <span>@User.Identity.Name</span>
+                    </button>
+                </form>
+            }
         </nav>
     </header>
+
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div class="active-banner">
+            <div>
+                <p class="eyebrow"><partial name="_Icon" model='"folder"' /> Active Database</p>
+                <strong>@(string.IsNullOrWhiteSpace(ActiveInstance.Name) ? "None" : ActiveInstance.Name)</strong>
+            </div>
+            <a class="icon-btn" asp-page="/Instances">
+                <partial name="_Icon" model='"edit"' />
+                <span>Manage databases</span>
+            </a>
+        </div>
+    }
+
     @if (TempData["StatusMessage"] is string status && !string.IsNullOrWhiteSpace(status))
     {
         <div class="alert alert-success" role="status">
@@ -68,6 +115,26 @@
 </div>
 <script src="~/lib/jquery/dist/jquery.min.js"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+    document.querySelectorAll('.nav-more').forEach(wrap => {
+        const btn = wrap.querySelector('.nav-more-toggle');
+        const menu = wrap.querySelector('.nav-more-menu');
+        if (!btn || !menu) return;
+        btn.addEventListener('click', () => {
+            const open = menu.hasAttribute('hidden');
+            if (open) menu.removeAttribute('hidden'); else menu.setAttribute('hidden', '');
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+        document.addEventListener('click', e => {
+            if (!wrap.contains(e.target)) {
+                menu.setAttribute('hidden', '');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        });
+    });
+})();
+</script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

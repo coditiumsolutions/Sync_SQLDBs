@@ -1,0 +1,198 @@
+@page
+@model DatabaseSync.Admin.Pages.TablesModel
+@{
+    ViewData["Title"] = "Tables";
+    var syncableCount = Model.Tables.Count(t => t.HasPrimaryKey);
+    var selectedCount = Model.Input.SelectedTables?.Count ?? 0;
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"ledger"' /> Catalog</p>
+        <h1>Tables to synchronise</h1>
+        <p class="lede">
+            Tables are loaded from the Source database
+            @if (Model.MainConnection is not null)
+            {
+                <text>
+                    (<strong>@Model.MainConnection.Name</strong> — @Model.MainConnection.Server / @Model.MainConnection.Database).
+                </text>
+            }
+            else
+            {
+                <text>(Source not set).</text>
+            }
+            Differential sync needs a primary key to match rows between Source and targets.
+        </p>
+        <p class="hint">Config: <span class="mono">@Model.ConfigPath</span></p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.LoadError))
+{
+    <div class="alert alert-warning">
+        <partial name="_Icon" model='"alert"' />
+        <span>@Model.LoadError</span>
+    </div>
+}
+
+<form method="post" id="tablesForm">
+    <section class="plate section">
+        <div class="plate-head">
+            <div>
+                <label class="check">
+                    <input asp-for="Input.SyncAllTables" id="syncAllTables" />
+                    <span>Synchronise all syncable tables (including new tables added later)</span>
+                </label>
+                <p class="hint" id="selectionSummary">
+                    @if (Model.Input.SyncAllTables)
+                    {
+                        <text>Mode: <strong>all tables</strong> (@syncableCount syncable of @Model.Tables.Count listed).</text>
+                    }
+                    else
+                    {
+                        <text>Mode: <strong>selected only</strong> — <span id="selectedCountText">@selectedCount</span> selected.</text>
+                    }
+                </p>
+            </div>
+            <div class="split-actions" id="selectionButtons">
+                <button type="button" class="btn-ghost" id="btnSelectAll">Select all syncable</button>
+                <button type="button" class="btn-ghost" id="btnClear">Clear</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        @if (Model.Tables.Count == 0 && string.IsNullOrWhiteSpace(Model.LoadError))
+        {
+            <p class="empty">No user tables found on Source.</p>
+        }
+        else if (Model.Tables.Count > 0)
+        {
+            <div class="table-wrap">
+                <table class="ledger-table" id="tablesGrid">
+                    <thead>
+                    <tr>
+                        <th style="width:3rem;"></th>
+                        <th>Schema</th>
+                        <th>Table</th>
+                        <th>Primary key</th>
+                        <th>Skip reason</th>
+                        <th style="text-align:right;">Approx. rows</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var table in Model.Tables)
+                    {
+                        var isChecked = Model.Input.SyncAllTables
+                                        || (Model.Input.SelectedTables?.Contains(table.Key, StringComparer.OrdinalIgnoreCase) ?? false);
+                        <tr class="@(table.HasPrimaryKey ? null : "is-disabled")">
+                            <td>
+                                @if (table.HasPrimaryKey)
+                                {
+                                    <input class="table-check"
+                                           type="checkbox"
+                                           name="Input.SelectedTables"
+                                           value="@table.Key"
+                                           @(isChecked ? "checked" : null)
+                                           @(Model.Input.SyncAllTables ? "disabled" : null) />
+                                }
+                                else
+                                {
+                                    <input type="checkbox" disabled title="No primary key" />
+                                }
+                            </td>
+                            <td>@table.SchemaName</td>
+                            <td><strong>@table.TableName</strong></td>
+                            <td>
+                                @if (table.HasPrimaryKey)
+                                {
+                                    <span class="pill on">
+                                        <partial name="_Icon" model='"check"' />
+                                        <span>Yes</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="pill off">
+                                        <partial name="_Icon" model='"x"' />
+                                        <span>No</span>
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                @if (table.HasPrimaryKey)
+                                {
+                                    <span class="muted">—</span>
+                                }
+                                else
+                                {
+                                    <span title="Add a primary key on Source (and the same key on each target) to enable sync.">
+                                        No primary key — sync cannot match insert/update/delete rows
+                                    </span>
+                                }
+                            </td>
+                            <td style="text-align:right;">@table.ApproximateRowCount.ToString("N0")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <button type="submit" class="btn-ink" @(Model.MainConnection is null ? "disabled" : null)>
+        <partial name="_Icon" model='"save"' />
+        <span>Save table selection</span>
+    </button>
+</form>
+
+@section Scripts {
+<script>
+(function () {
+    const syncAll = document.getElementById('syncAllTables');
+    const checks = () => Array.from(document.querySelectorAll('.table-check'));
+    const summary = document.getElementById('selectionSummary');
+    const buttons = document.getElementById('selectionButtons');
+
+    function updateUi() {
+        const all = syncAll.checked;
+        checks().forEach(c => {
+            c.disabled = all;
+            if (all) c.checked = true;
+        });
+        buttons.style.opacity = all ? '0.45' : '1';
+        buttons.style.pointerEvents = all ? 'none' : 'auto';
+        const selected = checks().filter(c => c.checked).length;
+        summary.innerHTML = all
+            ? 'Mode: <strong>all tables</strong> (every syncable table on Source, including new ones).'
+            : 'Mode: <strong>selected only</strong> — <span id="selectedCountText">' + selected + '</span> selected.';
+    }
+
+    syncAll.addEventListener('change', updateUi);
+    document.getElementById('btnSelectAll').addEventListener('click', () => {
+        if (syncAll.checked) return;
+        checks().forEach(c => c.checked = true);
+        updateUi();
+    });
+    document.getElementById('btnClear').addEventListener('click', () => {
+        if (syncAll.checked) return;
+        checks().forEach(c => c.checked = false);
+        updateUi();
+    });
+    document.getElementById('tablesForm').addEventListener('change', (e) => {
+        if (e.target.classList.contains('table-check')) updateUi();
+    });
+
+    // Before submit, re-enable checks so values post when SyncAll is on (optional),
+    // or ensure disabled checks are not required when SyncAll.
+    document.getElementById('tablesForm').addEventListener('submit', () => {
+        if (syncAll.checked) {
+            checks().forEach(c => { c.disabled = true; c.checked = false; });
+        }
+    });
+
+    updateUi();
+})();
+</script>
+}

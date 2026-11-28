@@ -33,7 +33,7 @@ public class IndexModel : PageModel
         var selected = config.Connections.FirstOrDefault(c => c.Id == id);
         if (selected is null)
         {
-            TempData["ErrorMessage"] = "Connection not found.";
+            TempData["ErrorMessage"] = "Server not found.";
             return RedirectToPage();
         }
 
@@ -43,7 +43,7 @@ public class IndexModel : PageModel
         }
 
         await _configStore.SaveAsync(config);
-        TempData["StatusMessage"] = $"'{selected.Name}' is now the Main (source) database.";
+        TempData["StatusMessage"] = $"'{selected.Name}' is now the Source database.";
         return RedirectToPage();
     }
 
@@ -53,7 +53,7 @@ public class IndexModel : PageModel
         var selected = config.Connections.FirstOrDefault(c => c.Id == id);
         if (selected is null)
         {
-            TempData["ErrorMessage"] = "Connection not found.";
+            TempData["ErrorMessage"] = "Server not found.";
             return RedirectToPage();
         }
 
@@ -71,7 +71,7 @@ public class IndexModel : PageModel
         var selected = config.Connections.FirstOrDefault(c => c.Id == id);
         if (selected is null)
         {
-            TempData["ErrorMessage"] = "Connection not found.";
+            TempData["ErrorMessage"] = "Server not found.";
             return RedirectToPage();
         }
 
@@ -100,7 +100,7 @@ public class IndexModel : PageModel
         TempData[result.IsSuccessful ? "StatusMessage" : "ErrorMessage"] =
             result.IsSuccessful
                 ? $"Connected to {result.ConnectionName} ({result.Server}/{result.Database}) in {(long)result.Elapsed.TotalMilliseconds} ms."
-                : $"Failed {result.ConnectionName}: {result.ErrorMessage}";
+                : $"Fail Connection — {result.ConnectionName}: {result.ErrorMessage}";
         return RedirectToPage();
     }
 

@@ -1,0 +1,15 @@
+@page
+@model DatabaseSync.Admin.Pages.LogoutModel
+@{
+    ViewData["Title"] = "Logout";
+}
+
+<p class="eyebrow"><partial name="_Icon" model='"auth"' /> Session</p>
+<h1>Sign out</h1>
+<p class="lede">Confirm to end this session.</p>
+<form method="post" style="margin-top:1rem">
+    <button type="submit" class="btn-ink">
+        <partial name="_Icon" model='"x"' />
+        <span>Sign out</span>
+    </button>
+</form>

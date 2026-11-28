@@ -1,0 +1,173 @@
+@page
+@model DatabaseSync.Admin.Pages.HistoryModel
+@{
+    ViewData["Title"] = "History";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"log"' /> Audit</p>
+        <h1>Management history</h1>
+        <p class="lede">Stored in SQLite: <span class="mono">@Model.DatabasePath</span></p>
+    </div>
+</div>
+
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"cycle"' /> Runs</p>
+    <h2>Sync runs</h2>
+    <div class="table-wrap">
+        <table class="ledger-table">
+            <thead>
+            <tr>
+                <th>When</th>
+                <th>Trigger</th>
+                <th>State</th>
+                <th>Source</th>
+                <th>Tables</th>
+                <th>Rows</th>
+                <th>By</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @if (Model.SyncRuns.Count == 0)
+            {
+                <tr><td colspan="8" class="muted">No sync runs logged yet.</td></tr>
+            }
+            else
+            {
+                foreach (var run in Model.SyncRuns)
+                {
+                    <tr>
+                        <td class="mono">@run.StartedAtUtc.ToLocalTime().ToString("g")</td>
+                        <td>@run.Trigger</td>
+                        <td>
+                            @if (run.State is "Succeeded")
+                            {
+                                <span class="pill on">@run.State</span>
+                            }
+                            else
+                            {
+                                <span class="pill bad">@run.State</span>
+                            }
+                        </td>
+                        <td>@(run.MainConnectionName ?? "—")</td>
+                        <td>@run.SuccessfulTables ok / @run.FailedTables fail</td>
+                        <td>+@run.RowsInserted / ~@run.RowsUpdated / -@run.RowsDeleted</td>
+                        <td>@(run.RequestedByUserName ?? "—")</td>
+                        <td>
+                            <a class="icon-btn" asp-page="/History" asp-route-runId="@run.Id">
+                                <partial name="_Icon" model='"file"' />
+                                <span>Details</span>
+                            </a>
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.SelectedRun is not null)
+{
+    var run = Model.SelectedRun;
+    <section class="plate section">
+        <div class="plate-head">
+            <div>
+                <p class="eyebrow"><partial name="_Icon" model='"file"' /> Detail</p>
+                <h2>Run #@run.Id details</h2>
+                <p class="hint">@run.Message</p>
+            </div>
+        </div>
+        <h3>Servers</h3>
+        <div class="table-wrap" style="margin-bottom:1rem;">
+            <table class="ledger-table">
+                <thead><tr><th>Name</th><th>Role</th><th>Server</th><th>Outcome</th><th>Reason</th></tr></thead>
+                <tbody>
+                @foreach (var s in run.Servers)
+                {
+                    <tr>
+                        <td>@s.Name</td>
+                        <td>@(s.IsMain ? "Source" : "Target")</td>
+                        <td class="mono">@s.Server / @s.DatabaseName</td>
+                        <td>@s.Outcome</td>
+                        <td>@s.Reason</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <h3>Tables</h3>
+        <div class="table-wrap">
+            <table class="ledger-table">
+                <thead><tr><th>Table</th><th>Target</th><th>Result</th><th>I/U/D</th><th>Error</th></tr></thead>
+                <tbody>
+                @foreach (var t in run.Tables)
+                {
+                    <tr>
+                        <td class="mono">@t.SchemaName.@t.TableName</td>
+                        <td>@(t.TargetConnectionName ?? "—")</td>
+                        <td>@(t.Skipped ? "Skipped" : t.Success ? "OK" : "Failed")</td>
+                        <td>@t.RowsInserted / @t.RowsUpdated / @t.RowsDeleted</td>
+                        <td>@(t.ErrorMessage ?? "")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+<div class="grid-2">
+    <section class="section">
+        <p class="eyebrow"><partial name="_Icon" model='"identity"' /> Actions</p>
+        <h2>User actions</h2>
+        <div class="table-wrap">
+            <table class="ledger-table">
+                <thead><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th></tr></thead>
+                <tbody>
+                @foreach (var a in Model.AuditEvents)
+                {
+                    <tr>
+                        <td class="mono">@a.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        <td>@(a.UserName ?? "—")</td>
+                        <td>@a.Category / @a.Action</td>
+                        <td>@a.Detail</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="section">
+        <p class="eyebrow"><partial name="_Icon" model='"auth"' /> Access</p>
+        <h2>Login attempts</h2>
+        <div class="table-wrap">
+            <table class="ledger-table">
+                <thead><tr><th>When</th><th>User</th><th>Result</th><th>IP</th><th>Detail</th></tr></thead>
+                <tbody>
+                @foreach (var l in Model.LoginAttempts)
+                {
+                    <tr>
+                        <td class="mono">@l.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        <td>@l.UserName</td>
+                        <td>
+                            @if (l.Succeeded)
+                            {
+                                <span class="pill on">OK</span>
+                            }
+                            else
+                            {
+                                <span class="pill bad">Failed</span>
+                            }
+                        </td>
+                        <td class="mono">@(l.IpAddress ?? "—")</td>
+                        <td>@l.Detail</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

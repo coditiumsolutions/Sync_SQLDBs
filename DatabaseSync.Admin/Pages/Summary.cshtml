@@ -1,0 +1,70 @@
+@page
+@model DatabaseSync.Admin.Pages.SummaryModel
+@{
+    ViewData["Title"] = "Summary";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"worker"' /> Inventory</p>
+        <h1>Summary</h1>
+        <p class="lede">IP address and host provider name for every connection across all databases.</p>
+    </div>
+</div>
+
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"endpoint"' /> Connections</p>
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="empty">No instances found.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="ledger-table">
+                <thead>
+                <tr>
+                    <th>Database</th>
+                    <th>Host provider name</th>
+                    <th>IP address</th>
+                    <th>Role</th>
+                    <th>Database</th>
+                    <th>Enabled</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr class="@(row.IsEnabled ? null : "is-disabled")">
+                        <td><strong>@row.InstanceName</strong></td>
+                        <td>@row.HostProviderName</td>
+                        <td class="mono">@row.IpAddress</td>
+                        <td>
+                            @if (row.Role == "Main")
+                            {
+                                <span class="pill on">
+                                    <partial name="_Icon" model='"star"' />
+                                    <span>Source</span>
+                                </span>
+                            }
+                            else if (row.Role == "Target")
+                            {
+                                <span class="pill off">
+                                    <partial name="_Icon" model='"link"' />
+                                    <span>Target</span>
+                                </span>
+                            }
+                            else
+                            {
+                                @row.Role
+                            }
+                        </td>
+                        <td>@row.Database</td>
+                        <td>@(row.IsEnabled ? "Yes" : "No")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

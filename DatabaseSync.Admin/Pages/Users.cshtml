@@ -1,0 +1,119 @@
+@page
+@model DatabaseSync.Admin.Pages.UsersModel
+@{
+    ViewData["Title"] = "Users";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow"><partial name="_Icon" model='"identity"' /> Access</p>
+        <h1>User management</h1>
+        <p class="lede">Management DB: <span class="mono">@Model.DatabasePath</span></p>
+    </div>
+</div>
+
+<section class="plate section">
+    <div class="plate-head">
+        <div>
+            <p class="eyebrow"><partial name="_Icon" model='"plus"' /> Create</p>
+            <h2>Create user</h2>
+        </div>
+    </div>
+    <form method="post" asp-page-handler="Create">
+        <div class="grid-3">
+            <div class="field">
+                <label class="line-label" asp-for="NewUser.UserName"></label>
+                <input asp-for="NewUser.UserName" class="line" />
+            </div>
+            <div class="field">
+                <label class="line-label" asp-for="NewUser.DisplayName"></label>
+                <input asp-for="NewUser.DisplayName" class="line" />
+            </div>
+            <div class="field">
+                <label class="line-label" asp-for="NewUser.Password"></label>
+                <input asp-for="NewUser.Password" class="line" />
+            </div>
+        </div>
+        <div class="grid-2">
+            <div class="field">
+                <label class="line-label" asp-for="NewUser.Role"></label>
+                <select asp-for="NewUser.Role" class="line">
+                    <option>Admin</option>
+                    <option>Operator</option>
+                    <option>Viewer</option>
+                </select>
+            </div>
+            <div class="field" style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn-ink">
+                    <partial name="_Icon" model='"plus"' />
+                    <span>Add user</span>
+                </button>
+            </div>
+        </div>
+    </form>
+    <div asp-validation-summary="ModelOnly" class="field-validation-error"></div>
+</section>
+
+<section class="section">
+    <p class="eyebrow"><partial name="_Icon" model='"ledger"' /> Directory</p>
+    <div class="table-wrap">
+        <table class="ledger-table">
+            <thead>
+            <tr>
+                <th>Username</th>
+                <th>Display</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last login</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var u in Model.Users)
+            {
+                <tr class="@(u.IsActive ? null : "is-disabled")">
+                    <td><strong>@u.UserName</strong></td>
+                    <td>@u.DisplayName</td>
+                    <td>@u.Role</td>
+                    <td>
+                        @if (u.IsActive)
+                        {
+                            <span class="pill on">
+                                <partial name="_Icon" model='"check"' />
+                                <span>Active</span>
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="pill off">
+                                <partial name="_Icon" model='"stop"' />
+                                <span>Inactive</span>
+                            </span>
+                        }
+                    </td>
+                    <td class="mono">@(u.LastLoginAtUtc?.ToLocalTime().ToString("g") ?? "—")</td>
+                    <td>
+                        <div class="row-actions">
+                            <form method="post" asp-page-handler="Toggle">
+                                <input type="hidden" name="id" value="@u.Id" />
+                                <button class="icon-btn" type="submit">
+                                    <partial name="_Icon" model='@(u.IsActive ? "stop" : "play")' />
+                                    <span>@(u.IsActive ? "Deactivate" : "Activate")</span>
+                                </button>
+                            </form>
+                            <form method="post" asp-page-handler="ResetPassword" class="row-actions">
+                                <input type="hidden" name="id" value="@u.Id" />
+                                <input type="password" name="newPassword" class="line" placeholder="New password" style="width:9rem;" required minlength="6" />
+                                <button class="icon-btn" type="submit">
+                                    <partial name="_Icon" model='"auth"' />
+                                    <span>Reset</span>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
