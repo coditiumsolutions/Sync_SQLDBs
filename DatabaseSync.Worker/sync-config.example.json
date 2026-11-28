@@ -40,7 +40,9 @@
     "WriteConflictLogTable": false,
     "ConflictBackupFolder": "Conflicts",
     "AssumeDifferingRowsConflict": false,
-    "ChangeTimestampColumnNames": []
+    "ChangeTimestampColumnNames": [],
+    "SyncAllTables": true,
+    "SelectedTables": []
   },
   "Connections": [
     {

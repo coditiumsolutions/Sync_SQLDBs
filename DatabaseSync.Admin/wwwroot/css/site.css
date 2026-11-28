@@ -7,6 +7,7 @@
   --accent-soft: #e7f5f0;
   --warn: #9a6700;
   --card: #ffffff;
+  --gold-line: #c9a227;
 }
 
 html, body {
@@ -17,26 +18,65 @@ html, body {
 }
 
 .app-header {
-  background: rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(8px);
+  background: #000000;
+  border-bottom: 1px solid #1a1a1a;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
 .brand {
   font-weight: 700;
   font-size: 1.15rem;
-  color: var(--ink);
+  color: #ffffff;
   text-decoration: none;
+}
+
+.brand:hover {
+  color: #e7f5f0;
 }
 
 .nav-links a {
   margin-left: 1rem;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.88);
   text-decoration: none;
   font-weight: 600;
 }
 
 .nav-links a:hover {
+  color: #ffffff;
+}
+
+.nav-links .dropdown-toggle {
+  margin-left: 1rem;
+  color: rgba(255, 255, 255, 0.88);
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-links .dropdown-toggle:hover,
+.nav-links .dropdown-toggle:focus,
+.nav-links .dropdown-toggle.show {
+  color: #ffffff;
+}
+
+.nav-dropdown-menu {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(28, 43, 54, 0.12);
+  padding: 0.35rem 0;
+  min-width: 10.5rem;
+}
+
+.nav-dropdown-menu .dropdown-item {
+  margin-left: 0;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+}
+
+.nav-dropdown-menu .dropdown-item:hover,
+.nav-dropdown-menu .dropdown-item:focus {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -46,6 +86,17 @@ html, body {
   border-radius: 14px;
   padding: 1.25rem 1.4rem;
   box-shadow: 0 10px 30px rgba(28, 43, 54, 0.04);
+}
+
+.active-instance-banner {
+  background: var(--accent-soft);
+  border-color: #b7ddd1;
+}
+
+.active-instance-banner .h4,
+.active-instance-banner .h5 {
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .panel + .panel {
@@ -88,6 +139,24 @@ html, body {
 .badge-target {
   background: #eef2f5;
   color: var(--muted);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.badge-status-ok {
+  background: #e7f5f0;
+  color: #0f6e56;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.badge-status-fail {
+  background: #fdecea;
+  color: #b42318;
   border-radius: 999px;
   padding: 0.2rem 0.55rem;
   font-size: 0.75rem;
@@ -183,4 +252,111 @@ code.path {
 
 .switch input:checked + .slider:before {
   transform: translateX(26px);
+}
+
+.sync-progress {
+  max-width: 520px;
+}
+
+.sync-progress-bar {
+  height: 0.85rem;
+  background: #e8eef2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.sync-progress-bar .progress-bar {
+  background: var(--accent);
+}
+
+.server-row:hover {
+  background: #f3f8f6;
+}
+
+.detail-list {
+  margin: 0;
+}
+
+.detail-list dt,
+.detail-list dd {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0;
+}
+
+.detail-list dt:last-of-type,
+.detail-list dd:last-of-type {
+  border-bottom: 0;
+}
+
+.detail-list dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.server-edit-form .server-form-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.9fr) minmax(160px, 1.4fr) minmax(120px, 0.9fr) minmax(160px, 1.4fr);
+  gap: 0.75rem 1rem;
+  align-items: start;
+}
+
+.server-edit-form .server-form-title {
+  font-weight: 600;
+  color: var(--ink);
+  padding-top: 0.55rem;
+  margin-bottom: 0;
+}
+
+.server-edit-form .server-form-field .form-hint {
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+}
+
+.server-edit-form .server-form-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding-top: 0.45rem;
+}
+
+.server-edit-form .server-form-gold-line {
+  border: 0;
+  border-top: 1px solid var(--gold-line);
+  opacity: 1;
+  margin: 0.85rem 0;
+}
+
+@media (max-width: 767.98px) {
+  .server-edit-form .server-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .server-edit-form .server-form-title {
+    padding-top: 0;
+  }
+}
+
+.project-edit-tabs {
+  border-bottom: 1px solid var(--line);
+}
+
+.project-edit-tabs .nav-link {
+  color: var(--muted);
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+
+.project-edit-tabs .nav-link:hover,
+.project-edit-tabs .nav-link:focus {
+  color: var(--accent);
+  border-color: transparent transparent var(--line);
+}
+
+.project-edit-tabs .nav-link.active {
+  color: var(--accent);
+  background: var(--card);
+  border-color: var(--line) var(--line) var(--card);
 }
