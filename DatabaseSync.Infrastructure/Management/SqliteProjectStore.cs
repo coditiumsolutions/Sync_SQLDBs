@@ -2,7 +2,6 @@ using System.Globalization;
 using Dapper;
 using DatabaseSync.Core.Interfaces;
 using DatabaseSync.Core.Models.Management;
-using DatabaseSync.Infrastructure.Configuration;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace DatabaseSync.Infrastructure.Management;
 
 /// <summary>
-/// Shared Synchronization projects DB — survives Active Database / product switches.
+/// Synchronization projects SQLite — portable <c>Data/synchronization.db</c> (or absolute path override).
 /// </summary>
 public sealed class SqliteProjectStore : IProjectStore
 {
@@ -21,23 +20,21 @@ public sealed class SqliteProjectStore : IProjectStore
 
     public SqliteProjectStore(
         IOptions<SynchronizationDbOptions> options,
-        IOptions<SyncConfigStoreOptions> syncConfigOptions,
         ILogger<SqliteProjectStore> logger)
     {
         _logger = logger;
-        var configured = options.Value.FilePath;
+        var configured = string.IsNullOrWhiteSpace(options.Value.FilePath)
+            ? "Data/synchronization.db"
+            : options.Value.FilePath.Trim();
         if (Path.IsPathRooted(configured))
         {
+            // Absolute path (e.g. Start-SyncInstance.ps1) — use as-is.
             _filePath = configured;
         }
         else
         {
-            var syncConfigPath = Path.IsPathRooted(syncConfigOptions.Value.FilePath)
-                ? syncConfigOptions.Value.FilePath
-                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, syncConfigOptions.Value.FilePath));
-            var instanceDir = Path.GetDirectoryName(syncConfigPath) ?? AppContext.BaseDirectory;
-            var instancesRoot = Directory.GetParent(instanceDir)?.FullName ?? instanceDir;
-            _filePath = Path.GetFullPath(Path.Combine(instancesRoot, configured));
+            // Relative path — resolve from app folder so publish/IIS ships Data/*.db with the app.
+            _filePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, configured));
         }
     }
 
@@ -96,6 +93,8 @@ public sealed class SqliteProjectStore : IProjectStore
                 CREATE INDEX IF NOT EXISTS IX_ProjectDatabases_ProjectId ON ProjectDatabases(ProjectId);
                 """, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
+            await EnforceSingleActiveProjectAsync(connection, cancellationToken).ConfigureAwait(false);
+
             _initialized = true;
             _logger.LogInformation("Shared Synchronization SQLite ready at {Path}", _filePath);
         }
@@ -111,7 +110,8 @@ public sealed class SqliteProjectStore : IProjectStore
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         var projects = (await connection.QueryAsync<ProjectRow>(new CommandDefinition("""
-            SELECT * FROM Projects ORDER BY Name COLLATE NOCASE;
+            SELECT * FROM Projects
+            ORDER BY IsActive DESC, Name COLLATE NOCASE;
             """, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
         var result = new List<ProjectRecord>(projects.Count);
@@ -123,6 +123,27 @@ public sealed class SqliteProjectStore : IProjectStore
         }
 
         return result;
+    }
+
+    public async Task<ProjectRecord?> GetActiveProjectAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var row = await connection.QuerySingleOrDefaultAsync<ProjectRow>(new CommandDefinition("""
+            SELECT * FROM Projects
+            WHERE IsActive = 1
+            ORDER BY UpdatedAtUtc DESC, Id DESC
+            LIMIT 1;
+            """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var project = MapProject(row);
+        project.Databases = await LoadProjectDatabasesAsync(connection, row.Id, cancellationToken).ConfigureAwait(false);
+        return project;
     }
 
     public async Task<ProjectRecord?> GetProjectAsync(long id, CancellationToken cancellationToken = default)
@@ -155,6 +176,12 @@ public sealed class SqliteProjectStore : IProjectStore
 
             var now = DateTimeOffset.UtcNow;
             long projectId;
+            if (project.IsActive)
+            {
+                await ClearActiveProjectsAsync(connection, tx, excludeId: project.Id > 0 ? project.Id : null, now, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             if (project.Id <= 0)
             {
                 await connection.ExecuteAsync(new CommandDefinition("""
@@ -282,17 +309,93 @@ public sealed class SqliteProjectStore : IProjectStore
     public async Task SetProjectActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE Projects SET IsActive = @IsActive, UpdatedAtUtc = @UpdatedAtUtc WHERE Id = @Id;
-            """,
-            new
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = CreateConnection();
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var now = DateTimeOffset.UtcNow;
+
+            if (isActive)
             {
-                Id = id,
-                IsActive = isActive ? 1 : 0,
-                UpdatedAtUtc = ToText(DateTimeOffset.UtcNow)
-            },
+                await ClearActiveProjectsAsync(connection, tx, excludeId: id, now, cancellationToken).ConfigureAwait(false);
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE Projects SET IsActive = @IsActive, UpdatedAtUtc = @UpdatedAtUtc WHERE Id = @Id;
+                """,
+                new
+                {
+                    Id = id,
+                    IsActive = isActive ? 1 : 0,
+                    UpdatedAtUtc = ToText(now)
+                },
+                transaction: tx,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static async Task ClearActiveProjectsAsync(
+        SqliteConnection connection,
+        SqliteTransaction tx,
+        long? excludeId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (excludeId is > 0)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE Projects
+                SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+                WHERE IsActive = 1 AND Id <> @ExcludeId;
+                """,
+                new { ExcludeId = excludeId.Value, UpdatedAtUtc = ToText(now) },
+                transaction: tx,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+        else
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE Projects
+                SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+                WHERE IsActive = 1;
+                """,
+                new { UpdatedAtUtc = ToText(now) },
+                transaction: tx,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// If multiple projects are marked active, keep the most recently updated one.
+    /// </summary>
+    private static async Task EnforceSingleActiveProjectAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        var keepId = await connection.ExecuteScalarAsync<long?>(new CommandDefinition("""
+            SELECT Id FROM Projects
+            WHERE IsActive = 1
+            ORDER BY UpdatedAtUtc DESC, Id DESC
+            LIMIT 1;
+            """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        if (keepId is null or <= 0)
+        {
+            return;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE Projects
+            SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+            WHERE IsActive = 1 AND Id <> @KeepId;
+            """,
+            new { KeepId = keepId.Value, UpdatedAtUtc = ToText(DateTimeOffset.UtcNow) },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 

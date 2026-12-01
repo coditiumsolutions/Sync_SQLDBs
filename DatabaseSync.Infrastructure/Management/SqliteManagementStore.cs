@@ -544,6 +544,17 @@ public sealed class SqliteManagementStore : IManagementStore
         return rows.Select(MapSyncRun).ToList();
     }
 
+    public async Task DeleteSyncRunAsync(long id, CancellationToken cancellationToken = default)
+    {
+        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        // Child rows (SyncRunServers / SyncRunTables) cascade via FK ON DELETE CASCADE.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM SyncRuns WHERE Id = @Id;
+            """, new { Id = id }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     public async Task<SyncRunRecord?> GetSyncRunAsync(long id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
@@ -762,6 +773,32 @@ public sealed class SqliteManagementStore : IManagementStore
 
             var now = DateTimeOffset.UtcNow;
             long projectId;
+            if (project.IsActive)
+            {
+                if (project.Id > 0)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition("""
+                        UPDATE Projects
+                        SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+                        WHERE IsActive = 1 AND Id <> @ExcludeId;
+                        """,
+                        new { ExcludeId = project.Id, UpdatedAtUtc = ToText(now) },
+                        transaction: tx,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                }
+                else
+                {
+                    await connection.ExecuteAsync(new CommandDefinition("""
+                        UPDATE Projects
+                        SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+                        WHERE IsActive = 1;
+                        """,
+                        new { UpdatedAtUtc = ToText(now) },
+                        transaction: tx,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                }
+            }
+
             if (project.Id <= 0)
             {
                 await connection.ExecuteAsync(new CommandDefinition("""
@@ -894,18 +931,44 @@ public sealed class SqliteManagementStore : IManagementStore
     public async Task SetProjectActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE Projects SET IsActive = @IsActive, UpdatedAtUtc = @UpdatedAtUtc WHERE Id = @Id;
-            """,
-            new
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = CreateConnection();
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var now = DateTimeOffset.UtcNow;
+
+            if (isActive)
             {
-                Id = id,
-                IsActive = isActive ? 1 : 0,
-                UpdatedAtUtc = ToText(DateTimeOffset.UtcNow)
-            },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE Projects
+                    SET IsActive = 0, UpdatedAtUtc = @UpdatedAtUtc
+                    WHERE IsActive = 1 AND Id <> @Id;
+                    """,
+                    new { Id = id, UpdatedAtUtc = ToText(now) },
+                    transaction: tx,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE Projects SET IsActive = @IsActive, UpdatedAtUtc = @UpdatedAtUtc WHERE Id = @Id;
+                """,
+                new
+                {
+                    Id = id,
+                    IsActive = isActive ? 1 : 0,
+                    UpdatedAtUtc = ToText(now)
+                },
+                transaction: tx,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task DeleteProjectDatabaseAsync(long projectDatabaseId, CancellationToken cancellationToken = default)

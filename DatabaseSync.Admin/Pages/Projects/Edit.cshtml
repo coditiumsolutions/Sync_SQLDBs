@@ -2,11 +2,11 @@
 @model DatabaseSync.Admin.Pages.Projects.EditModel
 @{
     ViewData["Title"] = Model.IsNew ? "Add Project" : "Edit Project";
+    ViewData["BodyClass"] = "page-bg-white";
     var canStart = Model.ServiceStatus.CanStart;
     var canStop = Model.ServiceStatus.CanStop;
     var overviewActive = Model.ActiveTab == "overview";
     var syncDbActive = Model.ActiveTab == "sync-databases";
-    var syncResultsActive = Model.ActiveTab == "sync-results";
     var tablesActive = Model.ActiveTab == "tables";
     var historyActive = Model.ActiveTab == "history";
     var syncableCount = Model.ProjectTables.Count(t => t.HasPrimaryKey);
@@ -41,16 +41,6 @@
                aria-selected="@(syncDbActive ? "true" : "false")">Sync Databases</a>
         </li>
         <li class="nav-item" role="presentation">
-            <a class="nav-link @(syncResultsActive ? "active" : null)"
-               id="sync-results-tab"
-               asp-page="./Edit"
-               asp-route-id="@Model.Input.Id"
-               asp-route-tab="sync-results"
-               role="tab"
-               aria-controls="sync-results-pane"
-               aria-selected="@(syncResultsActive ? "true" : "false")">Sync Results</a>
-        </li>
-        <li class="nav-item" role="presentation">
             <a class="nav-link @(tablesActive ? "active" : null)"
                id="tables-tab"
                asp-page="./Edit"
@@ -78,44 +68,6 @@
              role="tabpanel"
              aria-labelledby="overview-tab"
              tabindex="0">
-
-            <div class="panel mb-3">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                    <div>
-                        <h2 class="h5 mb-0">Sync control</h2>
-                        <div class="form-hint mb-0">Runs against configured sync connections. Open <strong>Sync Results</strong> to see per-server outcomes.</div>
-                        <div id="syncProgressPanel" class="sync-progress mt-3 @(Model.SyncStatus.State == "Running" || Model.SyncStatus.ProgressTotal > 0 ? "" : "d-none")">
-                            <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
-                                <div class="form-hint mb-0">
-                                    Progress:
-                                    <strong id="syncProgressLabel">@Model.SyncStatus.ProgressCompleted / @Model.SyncStatus.ProgressTotal</strong>
-                                    <span id="syncProgressDetail">
-                                        @if (!string.IsNullOrWhiteSpace(Model.SyncStatus.CurrentTable))
-                                        {
-                                            <text>· @Model.SyncStatus.CurrentTargetName: @Model.SyncStatus.CurrentTable</text>
-                                        }
-                                    </span>
-                                </div>
-                                <strong id="syncProgressPercent">@Model.SyncStatus.ProgressPercent%</strong>
-                            </div>
-                            <div class="progress sync-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Model.SyncStatus.ProgressPercent">
-                                <div id="syncProgressBar" class="progress-bar progress-bar-striped @(Model.SyncStatus.State == "Running" ? "progress-bar-animated" : "") @(Model.SyncStatus.State == "Failed" ? "bg-danger" : "")" style="width: @(Model.SyncStatus.ProgressPercent)%"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <form method="post" asp-page-handler="SyncNow" asp-route-id="@Model.Input.Id">
-                            <button type="submit" class="btn btn-accent">Sync now</button>
-                        </form>
-                        <form method="post" asp-page-handler="StartService" asp-route-id="@Model.Input.Id">
-                            <button type="submit" class="btn btn-outline-secondary" disabled="@(!canStart)">Run sync service</button>
-                        </form>
-                        <form method="post" asp-page-handler="StopService" asp-route-id="@Model.Input.Id">
-                            <button type="submit" class="btn btn-outline-danger" disabled="@(!canStop)">Stop sync service</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
 
             <div class="panel mb-3">
                 <h2 class="h5 mb-3">Project</h2>
@@ -150,6 +102,103 @@
                     </div>
                     <hr class="server-form-gold-line" />
                 </form>
+            </div>
+
+            <div class="panel mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <h2 class="h5 mb-0">Sync control</h2>
+                        <div class="form-hint mb-0">Runs against configured sync connections. Per-server outcomes appear below.</div>
+                        <div id="syncProgressPanel" class="sync-progress mt-3 @(Model.SyncStatus.State == "Running" || Model.SyncStatus.ProgressTotal > 0 ? "" : "d-none")">
+                            <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                                <div class="form-hint mb-0">
+                                    Progress:
+                                    <strong id="syncProgressLabel">@Model.SyncStatus.ProgressCompleted / @Model.SyncStatus.ProgressTotal</strong>
+                                    <span id="syncProgressDetail">
+                                        @if (!string.IsNullOrWhiteSpace(Model.SyncStatus.CurrentTable))
+                                        {
+                                            <text>· @Model.SyncStatus.CurrentTargetName: @Model.SyncStatus.CurrentTable</text>
+                                        }
+                                    </span>
+                                </div>
+                                <strong id="syncProgressPercent">@Model.SyncStatus.ProgressPercent%</strong>
+                            </div>
+                            <div class="progress sync-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Model.SyncStatus.ProgressPercent">
+                                <div id="syncProgressBar" class="progress-bar progress-bar-striped @(Model.SyncStatus.State == "Running" ? "progress-bar-animated" : "") @(Model.SyncStatus.State == "Failed" ? "bg-danger" : "")" style="width: @(Model.SyncStatus.ProgressPercent)%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <form method="post" asp-page-handler="SyncNow" asp-route-id="@Model.Input.Id">
+                            <button type="submit" class="btn btn-accent">Sync now</button>
+                        </form>
+                        <form method="post" asp-page-handler="StartService" asp-route-id="@Model.Input.Id">
+                            <button type="submit" class="btn btn-outline-secondary" disabled="@(!canStart)">Run sync service</button>
+                        </form>
+                        <form method="post" asp-page-handler="StopService" asp-route-id="@Model.Input.Id">
+                            <button type="submit" class="btn btn-outline-danger" disabled="@(!canStop)">Stop sync service</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel mb-3">
+                <h2 class="h5 mb-1">Server sync results</h2>
+                <div class="form-hint mb-3">Double-click a row to open details. Showing databases attached to @Model.Input.Name.</div>
+                <div class="table-responsive">
+                    <table class="table mb-0" id="serverResultsTable">
+                        <thead>
+                        <tr>
+                            <th>Server</th>
+                            <th>Role</th>
+                            <th>IP / Database</th>
+                            <th>Result</th>
+                            <th>Reason</th>
+                        </tr>
+                        </thead>
+                        <tbody id="serverResultsBody">
+                        @if (Model.ProjectSyncResults.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="5" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var s in Model.ProjectSyncResults)
+                            {
+                                <tr class="server-row" style="cursor:pointer;"
+                                    data-name="@s.Name"
+                                    data-role="@(s.IsMain ? "MAIN" : "TARGET")"
+                                    data-server="@s.Server"
+                                    data-database="@s.Database"
+                                    data-outcome="@s.Outcome"
+                                    data-reason="@(s.Reason ?? "")"
+                                    data-tables-ok="@s.TablesOk"
+                                    data-tables-failed="@s.TablesFailed"
+                                    data-connection-id="@s.ConnectionId">
+                                    <td>@s.Name</td>
+                                    <td>@(s.IsMain ? "MAIN" : "TARGET")</td>
+                                    <td>@s.Server / @s.Database</td>
+                                    <td>
+                                        @if (s.Outcome is "Synced" or "Source" or "Connected")
+                                        {
+                                            <span class="badge-main">@s.Outcome</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-target">@s.Outcome</span>
+                                        }
+                                    </td>
+                                    <td class="@(string.IsNullOrWhiteSpace(s.Reason) ? "text-muted" : null)">
+                                        @(string.IsNullOrWhiteSpace(s.Reason) ? "—" : s.Reason)
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
@@ -334,67 +383,6 @@
             </div>
         </div>
 
-        <div class="tab-pane fade @(syncResultsActive ? "show active" : null)"
-             id="sync-results-pane"
-             role="tabpanel"
-             aria-labelledby="sync-results-tab"
-             tabindex="0">
-            <div class="panel mb-3">
-                <h2 class="h5 mb-1">Server sync results</h2>
-                <div class="form-hint mb-3">Double-click a row to open details. Showing databases attached to @Model.Input.Name.</div>
-                <div class="table-responsive">
-                    <table class="table mb-0" id="serverResultsTable">
-                        <thead>
-                        <tr>
-                            <th>Server</th>
-                            <th>Role</th>
-                            <th>IP / Database</th>
-                            <th>Result</th>
-                        </tr>
-                        </thead>
-                        <tbody id="serverResultsBody">
-                        @if (Model.ProjectSyncResults.Count == 0)
-                        {
-                            <tr>
-                                <td colspan="4" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td>
-                            </tr>
-                        }
-                        else
-                        {
-                            foreach (var s in Model.ProjectSyncResults)
-                            {
-                                <tr class="server-row" style="cursor:pointer;"
-                                    data-name="@s.Name"
-                                    data-role="@(s.IsMain ? "MAIN" : "TARGET")"
-                                    data-server="@s.Server"
-                                    data-database="@s.Database"
-                                    data-outcome="@s.Outcome"
-                                    data-reason="@(s.Reason ?? "")"
-                                    data-tables-ok="@s.TablesOk"
-                                    data-tables-failed="@s.TablesFailed"
-                                    data-connection-id="@s.ConnectionId">
-                                    <td>@s.Name</td>
-                                    <td>@(s.IsMain ? "MAIN" : "TARGET")</td>
-                                    <td>@s.Server / @s.Database</td>
-                                    <td>
-                                        @if (s.Outcome is "Synced" or "Source" or "Connected")
-                                        {
-                                            <span class="badge-main">@s.Outcome</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge-target">@s.Outcome</span>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
         <div class="tab-pane fade @(tablesActive ? "show active" : null)"
              id="tables-pane"
              role="tabpanel"
@@ -571,7 +559,8 @@
             </div>
 
             <div class="panel mb-3">
-                <h2 class="h5 mb-1">Project sync history</h2>
+                <h2 class="h5 mb-1">Previous Sync History</h2>
+                <hr class="mt-2 mb-3" />
                 <div class="form-hint mb-3">Sync runs that include this project’s Source/Target databases.</div>
                 <div class="table-responsive">
                     <table class="table align-middle mb-0">
@@ -615,12 +604,20 @@
                                     <td>@run.SuccessfulTables ok / @run.FailedTables fail</td>
                                     <td>+@run.RowsInserted / ~@run.RowsUpdated / -@run.RowsDeleted</td>
                                     <td>@(run.RequestedByUserName ?? "—")</td>
-                                    <td class="text-end">
+                                    <td class="text-end text-nowrap">
                                         <a class="btn btn-sm btn-outline-secondary"
                                            asp-page="./Edit"
                                            asp-route-id="@Model.Input.Id"
                                            asp-route-tab="history"
                                            asp-route-runId="@run.Id">Details</a>
+                                        <form method="post"
+                                              asp-page-handler="DeleteHistory"
+                                              class="d-inline"
+                                              onsubmit="return confirm('Delete sync history run #@run.Id? This cannot be undone.');">
+                                            <input type="hidden" name="id" value="@Model.Input.Id" />
+                                            <input type="hidden" name="runId" value="@run.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                        </form>
                                     </td>
                                 </tr>
                             }
@@ -872,7 +869,7 @@ else
         function renderServers(servers) {
             serverCache = servers || [];
             if (!servers || servers.length === 0) {
-                body.innerHTML = '<tr><td colspan="4" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td></tr>';
+                body.innerHTML = '<tr><td colspan="5" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td></tr>';
                 return;
             }
 
@@ -880,11 +877,18 @@ else
                 const role = s.isMain ? 'MAIN' : 'TARGET';
                 const badgeClass = (s.outcome === 'Synced' || s.outcome === 'Source' || s.outcome === 'Connected')
                     ? 'badge-main' : 'badge-target';
+                const reason = (s.reason && String(s.reason).trim())
+                    ? escapeHtml(s.reason)
+                    : (s.outcome === 'Pending'
+                        ? 'Not included in the last sync. Enable this server in Sync Connections, then Sync now.'
+                        : '—');
+                const reasonClass = reason === '—' ? 'text-muted' : '';
                 return `<tr class="server-row" style="cursor:pointer;" data-index="${index}">
                     <td>${escapeHtml(s.name)}</td>
                     <td>${role}</td>
                     <td>${escapeHtml(s.server)} / ${escapeHtml(s.database)}</td>
                     <td><span class="${badgeClass}">${escapeHtml(s.outcome)}</span></td>
+                    <td class="${reasonClass}">${reason}</td>
                 </tr>`;
             }).join('');
 

@@ -44,8 +44,16 @@ $meta | ConvertTo-Json | Set-Content -Path $metaPath -Encoding UTF8
 
 $url = "http://127.0.0.1:$port"
 $mgmtDb = Join-Path $instanceRoot "management.db"
-# Synchronization projects are shared across all products (do not vanish on Active Database switch)
-$syncProjectsDb = Join-Path $PSScriptRoot "synchronization.db"
+# Shared Synchronization projects DB at repo Data/ (also published with the app)
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$syncProjectsDb = Join-Path $repoRoot "Data\synchronization.db"
+if (-not (Test-Path $syncProjectsDb)) {
+    $legacy = Join-Path $PSScriptRoot "synchronization.db"
+    if (Test-Path $legacy) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $syncProjectsDb) | Out-Null
+        Copy-Item $legacy $syncProjectsDb -Force
+    }
+}
 
 function Stop-Tracked([string]$file, [string]$label) {
     if (-not (Test-Path $file)) { return }

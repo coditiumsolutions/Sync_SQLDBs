@@ -34,6 +34,8 @@ public interface IManagementStore
 
     Task<SyncRunRecord?> GetSyncRunAsync(long id, CancellationToken cancellationToken = default);
 
+    Task DeleteSyncRunAsync(long id, CancellationToken cancellationToken = default);
+
     Task SaveTableSelectionSnapshotAsync(TableSelectionSnapshot snapshot, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<TableSelectionSnapshot>> ListTableSelectionSnapshotsAsync(int take = 50, CancellationToken cancellationToken = default);

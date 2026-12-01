@@ -1,7 +1,10 @@
-﻿@using DatabaseSync.Admin.Services
-@inject ActiveInstanceInfo ActiveInstance
+﻿@using DatabaseSync.Core.Interfaces
+@inject IProjectStore ProjectStore
 @{
-    ActiveInstance.Refresh();
+    var activeProject = User.Identity?.IsAuthenticated == true
+        ? await ProjectStore.GetActiveProjectAsync()
+        : null;
+    var activeProjectName = string.IsNullOrWhiteSpace(activeProject?.Name) ? "None" : activeProject!.Name;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -12,20 +15,21 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body>
+<body class="@(ViewData["BodyClass"] as string)">
 <header class="app-header">
     <div class="container d-flex align-items-center justify-content-between py-3">
         <a class="brand" asp-page="/Index">Coditium Sync Admin</a>
         <nav class="nav-links d-flex align-items-center flex-wrap">
-            <a asp-page="/Projects/Index">Synchronization</a>
-            <a asp-page="/Connections/Index">Servers</a>
-            <a asp-page="/Instances">Databases</a>
-            <a asp-page="/Index">Dashboard</a>
+            <a asp-page="/Projects/Index">DB-Sync</a>
             <div class="dropdown d-inline-block">
                 <a class="dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                     Other Actions
                 </a>
                 <ul class="dropdown-menu dropdown-menu-end nav-dropdown-menu">
+                    <li><a class="dropdown-item" asp-page="/Connections/Index">Servers</a></li>
+                    <li><a class="dropdown-item" asp-page="/Instances">Databases</a></li>
+                    <li><a class="dropdown-item" asp-page="/Index">Dashboard</a></li>
+                    <li><hr class="dropdown-divider" /></li>
                     <li><a class="dropdown-item" asp-page="/Tables">Tables</a></li>
                     <li><a class="dropdown-item" asp-page="/Settings">Settings</a></li>
                     <li><a class="dropdown-item" asp-page="/History">History</a></li>
@@ -54,17 +58,9 @@
     @if (User.Identity?.IsAuthenticated == true)
     {
         <div class="panel mb-3 active-instance-banner">
+            <div class="active-instance-banner-title">Active Database</div>
             <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
-                <div class="h5 mb-0">
-                    @if (!string.IsNullOrWhiteSpace(ActiveInstance.Name))
-                    {
-                        <text>Active Database - @ActiveInstance.Name</text>
-                    }
-                    else
-                    {
-                        <span class="text-muted">Active Database - None</span>
-                    }
-                </div>
+                <div class="h5 mb-0 active-instance-banner-name">@activeProjectName</div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <form method="post" asp-page="/Index" asp-page-handler="TestAll" class="d-inline">
                         <button type="submit" class="btn btn-sm btn-outline-secondary">Test all connections</button>

@@ -6,7 +6,8 @@ public sealed class ManagementDbOptions
 
     /// <summary>
     /// Absolute or content-root-relative path to the SQLite file.
-    /// Default resolves next to sync-config.json as management.db.
+    /// Default <c>Data/management.db</c> ships with publish. Absolute path overrides (Start-SyncInstance.ps1).
+    /// Relative paths resolve next to sync-config.json.
     /// </summary>
-    public string FilePath { get; set; } = "management.db";
+    public string FilePath { get; set; } = "Data/management.db";
 }

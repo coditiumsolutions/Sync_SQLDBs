@@ -5,8 +5,8 @@ public sealed class SynchronizationDbOptions
     public const string SectionName = "SynchronizationDb";
 
     /// <summary>
-    /// Shared SQLite file for Synchronization projects across all product instances.
-    /// Absolute path recommended (set by Start-SyncInstance.ps1).
+    /// SQLite file for Synchronization projects.
+    /// Default <c>Data/synchronization.db</c> ships with publish. Absolute path overrides (Start-SyncInstance.ps1).
     /// </summary>
-    public string FilePath { get; set; } = "synchronization.db";
+    public string FilePath { get; set; } = "Data/synchronization.db";
 }

@@ -1,13 +1,14 @@
 @page
 @model DatabaseSync.Admin.Pages.Projects.IndexModel
 @{
-    ViewData["Title"] = "Synchronization";
+    ViewData["Title"] = "DB-Sync";
+    ViewData["BodyClass"] = "page-bg-white";
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
-        <h1 class="h3 mb-1">Synchronization</h1>
-        <div class="form-hint">One project can include multiple databases (source + targets).</div>
+        <h1 class="h3 mb-1">DB-Sync</h1>
+        <div class="form-hint">One project can include multiple databases (source + targets). Only one project can be Active at a time.</div>
         <div class="form-hint">Shared across all products (SQLite): <code class="path">@Model.DatabasePath</code></div>
     </div>
     <a class="btn btn-accent" asp-page="./Edit">Add Project</a>
@@ -21,7 +22,7 @@
     else
     {
         <div class="table-responsive">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0 projects-grid">
                 <thead>
                 <tr>
                     <th>Project Name</th>
@@ -34,7 +35,7 @@
                 <tbody>
                 @foreach (var p in Model.Projects)
                 {
-                    <tr class="@(p.IsActive ? "table-success" : "")">
+                    <tr>
                         <td>
                             <strong>@p.Name</strong>
                             @if (p.IsActive)

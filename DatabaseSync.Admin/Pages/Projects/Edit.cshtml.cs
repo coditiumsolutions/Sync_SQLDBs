@@ -86,7 +86,7 @@ public class EditModel : PageModel
 
     public SyncRunRecord? SelectedHistoryRun { get; private set; }
 
-    /// <summary>overview | sync-databases | sync-results | tables | history</summary>
+    /// <summary>overview | sync-databases | tables | history</summary>
     public string ActiveTab { get; private set; } = "overview";
 
     public async Task<IActionResult> OnGetAsync(long? id, long? editDb = null, bool addDb = false, string? tab = null, long? runId = null)
@@ -136,7 +136,8 @@ public class EditModel : PageModel
         }
         else if (string.Equals(tab, "sync-results", StringComparison.OrdinalIgnoreCase))
         {
-            ActiveTab = "sync-results";
+            // Sync results now live on Overview (first tab).
+            ActiveTab = "overview";
         }
         else if (string.Equals(tab, "tables", StringComparison.OrdinalIgnoreCase))
         {
@@ -302,12 +303,15 @@ public class EditModel : PageModel
             return RedirectToPage("./Index");
         }
 
+        // Sync engine reads sync-config Connections — keep them aligned with this project's DBs.
+        await ApplyProjectDatabasesToSyncConfigAsync(Databases);
+
         var userName = User.Identity?.Name;
         _manualSyncHost.Queue(userName);
         await _audit.WriteAsync(User, "SyncNow", "Project", $"Manual sync requested from project '{Input.Name}'.");
         TempData["StatusMessage"] =
             "Manual sync requested. It starts immediately unless another sync is running, in which case it runs once when that cycle finishes.";
-        return RedirectToPage(new { id, tab = "sync-results" });
+        return RedirectToPage(new { id, tab = "overview" });
     }
 
     public async Task<IActionResult> OnPostStartServiceAsync(long id)
@@ -331,7 +335,7 @@ public class EditModel : PageModel
                 ? (result.Message ?? "Sync started.") + " Waiting for completion message..."
                 : result.Message ?? $"Service status: {result.StatusText}";
 
-        return RedirectToPage(new { id, tab = "sync-results" });
+        return RedirectToPage(new { id, tab = "overview" });
     }
 
     public async Task<IActionResult> OnPostStopServiceAsync(long id)
@@ -352,7 +356,7 @@ public class EditModel : PageModel
 
         TempData[result.StatusText == "Error" ? "ErrorMessage" : "StatusMessage"] =
             result.Message ?? $"Service status: {result.StatusText}";
-        return RedirectToPage(new { id, tab = "sync-results" });
+        return RedirectToPage(new { id, tab = "overview" });
     }
 
     public async Task<IActionResult> OnPostSaveProjectAsync()
@@ -437,6 +441,8 @@ public class EditModel : PageModel
             var record = DbInput.ToRecord();
             record.ProjectId = DbInput.ProjectId;
             await _projects.UpsertProjectDatabaseAsync(record);
+            await LoadProjectAsync(DbInput.ProjectId);
+            await ApplyProjectDatabasesToSyncConfigAsync(Databases);
             TempData["StatusMessage"] = DbInput.Id > 0
                 ? $"Database '{record.DatabaseName}' updated on project '{Input.Name}'."
                 : $"Database '{record.DatabaseName}' attached to project '{Input.Name}'.";
@@ -461,8 +467,39 @@ public class EditModel : PageModel
         }
 
         await _projects.DeleteProjectDatabaseAsync(databaseId);
+        if (await LoadProjectAsync(projectId))
+        {
+            await ApplyProjectDatabasesToSyncConfigAsync(Databases);
+        }
+
         TempData["StatusMessage"] = "Database removed from project.";
         return RedirectToPage(new { id = projectId, tab = "sync-databases" });
+    }
+
+    public async Task<IActionResult> OnPostDeleteHistoryAsync(long id, long runId)
+    {
+        if (id <= 0)
+        {
+            return RedirectToPage("./Index");
+        }
+
+        if (runId <= 0)
+        {
+            TempData["ErrorMessage"] = "Invalid sync history record.";
+            return RedirectToPage(new { id, tab = "history" });
+        }
+
+        var run = await _management.GetSyncRunAsync(runId);
+        if (run is null)
+        {
+            TempData["ErrorMessage"] = "Sync history record was not found.";
+            return RedirectToPage(new { id, tab = "history" });
+        }
+
+        await _management.DeleteSyncRunAsync(runId);
+        await _audit.WriteAsync(User, "DeleteSyncHistory", "Project", $"Deleted sync run #{runId} from project history.");
+        TempData["StatusMessage"] = $"Sync history run #{runId} deleted.";
+        return RedirectToPage(new { id, tab = "history" });
     }
 
     private async Task<bool> LoadProjectAsync(long id)
@@ -651,6 +688,75 @@ public class EditModel : PageModel
             string.Equals(c.Server?.Trim(), db.ServerIp?.Trim(), StringComparison.OrdinalIgnoreCase) &&
             string.Equals(c.Database?.Trim(), db.DatabaseName?.Trim(), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Worker sync only uses sync-config.json Connections. Project "Sync Databases" must be written there
+    /// or attached targets (e.g. Lahore) stay Pending forever even though they look enabled on the project.
+    /// </summary>
+    private async Task ApplyProjectDatabasesToSyncConfigAsync(IReadOnlyList<ProjectDatabaseRecord> databases)
+    {
+        var config = await _configStore.GetAsync();
+        var previousByKey = config.Connections
+            .GroupBy(c => ConnectionKey(c.Server, c.Database), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var next = new List<SyncConnection>(databases.Count);
+        foreach (var db in databases)
+        {
+            var key = ConnectionKey(db.ServerIp, db.DatabaseName);
+            previousByKey.TryGetValue(key, out var existing);
+
+            var connection = existing ?? new SyncConnection
+            {
+                Id = db.Id > 0 ? $"project-db-{db.Id}" : Guid.NewGuid().ToString("N")
+            };
+
+            connection.Name = string.IsNullOrWhiteSpace(db.DatabaseHint) ? db.DatabaseName : db.DatabaseHint.Trim();
+            connection.IsMain = db.IsSource;
+            connection.IsEnabled = true;
+            connection.Server = db.ServerIp?.Trim() ?? "";
+            connection.Database = db.DatabaseName?.Trim() ?? "";
+            connection.IntegratedSecurity = db.IntegratedSecurity;
+            connection.UserId = db.UserId;
+            connection.Password = !string.IsNullOrWhiteSpace(db.Password)
+                ? db.Password
+                : existing?.Password;
+            connection.ConnectionTimeoutSeconds = db.ConnectionTimeoutSeconds <= 0 ? 15 : db.ConnectionTimeoutSeconds;
+            connection.Encrypt = db.Encrypt;
+            connection.TrustServerCertificate = db.TrustServerCertificate;
+            connection.ApplicationName = "Coditium.DatabaseSync";
+            next.Add(connection);
+        }
+
+        if (next.Count > 0 && next.All(c => !c.IsMain))
+        {
+            next[0].IsMain = true;
+        }
+
+        var mainSeen = false;
+        foreach (var connection in next)
+        {
+            if (!connection.IsMain)
+            {
+                continue;
+            }
+
+            if (mainSeen)
+            {
+                connection.IsMain = false;
+            }
+            else
+            {
+                mainSeen = true;
+            }
+        }
+
+        config.Connections = next;
+        await _configStore.SaveAsync(config);
+    }
+
+    private static string ConnectionKey(string? server, string? database) =>
+        $"{server?.Trim() ?? ""}\u001f{database?.Trim() ?? ""}";
+
     private static async Task<IReadOnlyList<TableCatalogEntry>> ListTablesFromProjectDatabaseAsync(
         ProjectDatabaseRecord db)
     {
@@ -780,6 +886,10 @@ public class EditModel : PageModel
             }
             else
             {
+                var reason = syncServers.Count == 0
+                    ? "Waiting for a sync run. Click Sync now."
+                    : "Not included in the last sync run. Click Sync now so this project database is applied to sync connections and synchronized.";
+
                 results.Add(new ServerSyncReport
                 {
                     ConnectionId = $"project-db-{db.Id}",
@@ -788,7 +898,7 @@ public class EditModel : PageModel
                     Database = db.DatabaseName,
                     IsMain = db.IsSource,
                     Outcome = "Pending",
-                    Reason = "No sync result yet for this project database."
+                    Reason = reason
                 });
             }
         }

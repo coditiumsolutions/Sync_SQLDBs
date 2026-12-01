@@ -31,6 +31,11 @@ synchronization.db
 _dbcopy/
 *.bacpac
 
+# Portable Data folder: keep README in git; never commit live SQLite (contains DB passwords)
+Data/**
+!Data/README.txt
+!Data/README.md
+
 # Per-product sync instances (keep scripts + examples; ignore secrets/runtime)
 instances/_runtime/
 instances/*/.run/

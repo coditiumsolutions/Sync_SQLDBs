@@ -27,7 +27,9 @@ public class IndexModel : PageModel
     public async Task<IActionResult> OnPostSetActiveAsync(long id, bool isActive)
     {
         await _store.SetProjectActiveAsync(id, isActive);
-        TempData["StatusMessage"] = isActive ? "Project set to Active." : "Project set to Inactive.";
+        TempData["StatusMessage"] = isActive
+            ? "Project set to Active. Other projects are now Inactive."
+            : "Project set to Inactive.";
         return RedirectToPage();
     }
 

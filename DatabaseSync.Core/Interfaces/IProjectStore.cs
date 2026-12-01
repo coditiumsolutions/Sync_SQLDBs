@@ -13,6 +13,8 @@ public interface IProjectStore
 
     Task<IReadOnlyList<ProjectRecord>> ListProjectsAsync(CancellationToken cancellationToken = default);
 
+    Task<ProjectRecord?> GetActiveProjectAsync(CancellationToken cancellationToken = default);
+
     Task<ProjectRecord?> GetProjectAsync(long id, CancellationToken cancellationToken = default);
 
     Task<long> SaveProjectAsync(ProjectRecord project, CancellationToken cancellationToken = default);

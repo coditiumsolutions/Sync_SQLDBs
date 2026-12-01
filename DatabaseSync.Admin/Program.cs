@@ -8,8 +8,16 @@ Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Bind to all interfaces so the Admin UI is reachable on the server LAN/VPN.
-builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:5088");
+// Under IIS/ANCM the module owns the listen port. Binding Kestrel yourself causes 502.5.
+var runningUnderIis =
+    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APP_POOL_ID"))
+    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_PORT"))
+    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_IIS_PHYSICAL_PATH"))
+    || string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"), "Microsoft.AspNetCore.Server.IIS", StringComparison.OrdinalIgnoreCase);
+if (!runningUnderIis)
+{
+    builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:5088");
+}
 
 builder.Services.AddRazorPages(options =>
 {

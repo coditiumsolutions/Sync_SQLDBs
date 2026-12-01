@@ -16,4 +16,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Portable SQLite seed: copied on build and publish for any server -->
+  <ItemGroup>
+    <None Include="..\Data\**\*" Link="Data\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
