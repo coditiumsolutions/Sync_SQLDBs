@@ -1,0 +1,21 @@
+IIS 500.30 / 502.5 checklist for live_sync
+==========================================
+
+1) Install on the server:
+   ASP.NET Core 8 Hosting Bundle (required for AspNetCoreModuleV2)
+   https://dotnet.microsoft.com/download/dotnet/8.0
+   Then reboot or run: net stop was /y & net start w3svc
+
+2) Site physical path = this live_sync folder (the one with web.config + DatabaseSync.Admin.exe)
+
+3) App Pool:
+   - .NET CLR Version = No Managed Code
+   - Enable 32-Bit Applications = False
+   - Identity must have Modify rights on this folder (especially logs\ and Data\)
+
+4) Diagnose:
+   - Run Test-Startup.cmd on the server (shows the real exception)
+   - Or open logs\stdout_*.log after a browser request
+
+5) Do NOT set a site binding that conflicts with a forced Kestrel port.
+   This package clears ASPNETCORE_URLS so IIS/ANCM can assign the port.

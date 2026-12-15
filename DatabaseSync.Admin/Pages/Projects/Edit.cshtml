@@ -144,7 +144,7 @@
 
             <div class="panel mb-3">
                 <h2 class="h5 mb-1">Server sync results</h2>
-                <div class="form-hint mb-3">Double-click a row to open details. Showing databases attached to @Model.Input.Name.</div>
+                <div class="form-hint mb-3">Double-click a row to open details. Connect includes a server in sync; Disconnect skips it. Showing databases attached to @Model.Input.Name.</div>
                 <div class="table-responsive">
                     <table class="table mb-0" id="serverResultsTable">
                         <thead>
@@ -154,20 +154,21 @@
                             <th>IP / Database</th>
                             <th>Result</th>
                             <th>Reason</th>
+                            <th style="width:7.5rem;">Connection</th>
                         </tr>
                         </thead>
                         <tbody id="serverResultsBody">
                         @if (Model.ProjectSyncResults.Count == 0)
                         {
                             <tr>
-                                <td colspan="5" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td>
+                                <td colspan="6" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td>
                             </tr>
                         }
                         else
                         {
                             foreach (var s in Model.ProjectSyncResults)
                             {
-                                <tr class="server-row" style="cursor:pointer;"
+                                <tr class="server-row @(s.IsEnabled ? null : "text-muted")" style="cursor:pointer;"
                                     data-name="@s.Name"
                                     data-role="@(s.IsMain ? "MAIN" : "TARGET")"
                                     data-server="@s.Server"
@@ -176,7 +177,8 @@
                                     data-reason="@(s.Reason ?? "")"
                                     data-tables-ok="@s.TablesOk"
                                     data-tables-failed="@s.TablesFailed"
-                                    data-connection-id="@s.ConnectionId">
+                                    data-connection-id="@s.ConnectionId"
+                                    data-enabled="@(s.IsEnabled ? "true" : "false")">
                                     <td>@s.Name</td>
                                     <td>@(s.IsMain ? "MAIN" : "TARGET")</td>
                                     <td>@s.Server / @s.Database</td>
@@ -192,6 +194,20 @@
                                     </td>
                                     <td class="@(string.IsNullOrWhiteSpace(s.Reason) ? "text-muted" : null)">
                                         @(string.IsNullOrWhiteSpace(s.Reason) ? "—" : s.Reason)
+                                    </td>
+                                    <td>
+                                        @if (s.IsEnabled)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-secondary js-toggle-connection"
+                                                    data-enable="false">Disconnect</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-accent js-toggle-connection"
+                                                    data-enable="true">Connect</button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -821,9 +837,11 @@ else
         const progressTrack = progressBar ? progressBar.parentElement : null;
         const detailModalEl = document.getElementById('serverDetailModal');
         const detailModal = detailModalEl ? new bootstrap.Modal(detailModalEl) : null;
+        const antiforgeryToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
         let notifiedSuccessKey = sessionStorage.getItem('projectSyncSuccessKey') || '';
         let pollTimer = null;
         let serverCache = [];
+        let toggleBusy = false;
 
         function escapeHtml(value) {
             return (value || '').toString()
@@ -848,6 +866,73 @@ else
             detailModal.show();
         }
 
+        function connectionButtonHtml(isEnabled) {
+            if (isEnabled) {
+                return '<button type="button" class="btn btn-sm btn-outline-secondary js-toggle-connection" data-enable="false">Disconnect</button>';
+            }
+            return '<button type="button" class="btn btn-sm btn-accent js-toggle-connection" data-enable="true">Connect</button>';
+        }
+
+        function bindToggleButtons() {
+            body.querySelectorAll('.js-toggle-connection').forEach(btn => {
+                btn.addEventListener('click', async (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (toggleBusy) return;
+
+                    const row = btn.closest('tr.server-row');
+                    if (!row) return;
+
+                    const enable = btn.dataset.enable === 'true';
+                    const idx = row.dataset.index != null ? Number(row.dataset.index) : -1;
+                    const cached = idx >= 0 ? serverCache[idx] : null;
+                    const connectionId = cached?.connectionId || row.dataset.connectionId || '';
+                    const server = cached?.server || row.dataset.server || '';
+                    const database = cached?.database || row.dataset.database || '';
+
+                    toggleBusy = true;
+                    btn.disabled = true;
+                    try {
+                        const form = new URLSearchParams();
+                        form.set('id', '@Model.Input.Id');
+                        form.set('connectionId', connectionId);
+                        form.set('server', server);
+                        form.set('database', database);
+                        form.set('enable', enable ? 'true' : 'false');
+                        form.set('__RequestVerificationToken', antiforgeryToken);
+
+                        const response = await fetch('?handler=ToggleConnection', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'RequestVerificationToken': antiforgeryToken
+                            },
+                            body: form.toString()
+                        });
+                        const payload = await response.json().catch(() => null);
+                        if (!response.ok || !payload?.ok) {
+                            banner.className = 'alert alert-danger';
+                            banner.textContent = payload?.error || 'Could not update connection status.';
+                            banner.classList.remove('d-none');
+                            return;
+                        }
+
+                        if (payload.servers) {
+                            renderServers(payload.servers);
+                        } else {
+                            await refreshStatus();
+                        }
+                    } catch (e) {
+                        banner.className = 'alert alert-danger';
+                        banner.textContent = 'Could not update connection status.';
+                        banner.classList.remove('d-none');
+                    } finally {
+                        toggleBusy = false;
+                    }
+                });
+            });
+        }
+
         function bindRowClicks() {
             body.querySelectorAll('tr.server-row').forEach(row => {
                 row.addEventListener('dblclick', () => {
@@ -860,21 +945,24 @@ else
                         reason: row.dataset.reason,
                         tablesOk: row.dataset.tablesOk,
                         tablesFailed: row.dataset.tablesFailed,
-                        connectionId: row.dataset.connectionId
+                        connectionId: row.dataset.connectionId,
+                        isEnabled: row.dataset.enabled !== 'false'
                     });
                 });
             });
+            bindToggleButtons();
         }
 
         function renderServers(servers) {
             serverCache = servers || [];
             if (!servers || servers.length === 0) {
-                body.innerHTML = '<tr><td colspan="5" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td></tr>';
+                body.innerHTML = '<tr><td colspan="6" class="text-muted">No databases on this project yet. Add a DB, then Sync now.</td></tr>';
                 return;
             }
 
             body.innerHTML = servers.map((s, index) => {
                 const role = s.isMain ? 'MAIN' : 'TARGET';
+                const enabled = s.isEnabled !== false;
                 const badgeClass = (s.outcome === 'Synced' || s.outcome === 'Source' || s.outcome === 'Connected')
                     ? 'badge-main' : 'badge-target';
                 const reason = (s.reason && String(s.reason).trim())
@@ -883,12 +971,22 @@ else
                         ? 'Not included in the last sync. Enable this server in Sync Connections, then Sync now.'
                         : '—');
                 const reasonClass = reason === '—' ? 'text-muted' : '';
-                return `<tr class="server-row" style="cursor:pointer;" data-index="${index}">
+                const rowClass = enabled ? 'server-row' : 'server-row text-muted';
+                return `<tr class="${rowClass}" style="cursor:pointer;" data-index="${index}"
+                    data-name="${escapeHtml(s.name)}"
+                    data-role="${role}"
+                    data-server="${escapeHtml(s.server)}"
+                    data-database="${escapeHtml(s.database)}"
+                    data-outcome="${escapeHtml(s.outcome)}"
+                    data-reason="${escapeHtml(s.reason || '')}"
+                    data-connection-id="${escapeHtml(s.connectionId || '')}"
+                    data-enabled="${enabled ? 'true' : 'false'}">
                     <td>${escapeHtml(s.name)}</td>
                     <td>${role}</td>
                     <td>${escapeHtml(s.server)} / ${escapeHtml(s.database)}</td>
                     <td><span class="${badgeClass}">${escapeHtml(s.outcome)}</span></td>
                     <td class="${reasonClass}">${reason}</td>
+                    <td>${connectionButtonHtml(enabled)}</td>
                 </tr>`;
             }).join('');
 
@@ -898,6 +996,7 @@ else
                     openDetail(serverCache[idx]);
                 });
             });
+            bindToggleButtons();
         }
 
         function renderProgress(status) {

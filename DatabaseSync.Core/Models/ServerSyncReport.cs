@@ -15,7 +15,10 @@ public sealed class ServerSyncReport
 
     public bool IsMain { get; set; }
 
-    /// <summary>Synced | Failed | Skipped | Source</summary>
+    /// <summary>When false, this server is excluded from sync cycles.</summary>
+    public bool IsEnabled { get; set; } = true;
+
+    /// <summary>Synced | Failed | Skipped | Source | Disconnected</summary>
     public string Outcome { get; set; } = "Skipped";
 
     public string? Reason { get; set; }

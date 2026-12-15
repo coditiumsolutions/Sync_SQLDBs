@@ -14,6 +14,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Keep our IIS web.config (exe + out-of-process); do not replace with processPath=dotnet -->
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
   </PropertyGroup>
 
   <!-- Portable SQLite seed: copied on build and publish for any server -->
@@ -21,6 +23,8 @@
     <None Include="..\Data\**\*" Link="Data\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="IIS-SETUP.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Test-Startup.cmd" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

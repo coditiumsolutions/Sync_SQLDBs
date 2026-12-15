@@ -314,6 +314,70 @@ public class EditModel : PageModel
         return RedirectToPage(new { id, tab = "overview" });
     }
 
+    public async Task<IActionResult> OnPostToggleConnectionAsync(long id, string? connectionId, string? server, string? database, bool enable)
+    {
+        if (id <= 0 || !await LoadProjectAsync(id))
+        {
+            return new JsonResult(new { ok = false, error = "Project not found." }) { StatusCode = 404 };
+        }
+
+        var config = await _configStore.GetAsync();
+        var connection = FindConnectionForToggle(config, connectionId, server, database);
+
+        // Ensure project DBs are present in sync-config so Connect/Disconnect has a row to flip.
+        if (connection is null)
+        {
+            await ApplyProjectDatabasesToSyncConfigAsync(Databases);
+            config = await _configStore.GetAsync();
+            connection = FindConnectionForToggle(config, connectionId, server, database);
+        }
+
+        if (connection is null)
+        {
+            return new JsonResult(new { ok = false, error = "Server was not found in sync connections." }) { StatusCode = 404 };
+        }
+
+        connection.IsEnabled = enable;
+        await _configStore.SaveAsync(config);
+
+        var label = string.IsNullOrWhiteSpace(connection.Name) ? connection.Database : connection.Name;
+        await _audit.WriteAsync(
+            User,
+            enable ? "ConnectServer" : "DisconnectServer",
+            "Project",
+            $"{(enable ? "Connected" : "Disconnected")} '{label}' for project '{Input.Name}'.");
+
+        var status = _statusStore.Get();
+        var servers = BuildProjectResults(Databases, status.Servers);
+        return new JsonResult(new { ok = true, isEnabled = connection.IsEnabled, servers });
+    }
+
+    private static SyncConnection? FindConnectionForToggle(
+        SyncConfiguration config,
+        string? connectionId,
+        string? server,
+        string? database)
+    {
+        if (!string.IsNullOrWhiteSpace(connectionId))
+        {
+            var byId = config.Connections.FirstOrDefault(c =>
+                string.Equals(c.Id, connectionId, StringComparison.OrdinalIgnoreCase));
+            if (byId is not null)
+            {
+                return byId;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(database))
+        {
+            return null;
+        }
+
+        return config.Connections.FirstOrDefault(c =>
+            string.Equals(c.Server?.Trim(), server.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(c.Database?.Trim(), database.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
     public async Task<IActionResult> OnPostStartServiceAsync(long id)
     {
         if (id <= 0 || !await LoadProjectAsync(id))
@@ -586,7 +650,7 @@ public class EditModel : PageModel
         }
     }
 
-    private static IReadOnlyList<ProjectFailureRow> BuildProjectFailures(
+    private IReadOnlyList<ProjectFailureRow> BuildProjectFailures(
         IReadOnlyList<ProjectDatabaseRecord> databases,
         SyncRuntimeStatus status)
     {
@@ -604,7 +668,7 @@ public class EditModel : PageModel
 
         foreach (var report in BuildProjectResults(databases, status.Servers))
         {
-            if (report.Outcome is "Synced" or "Source" or "Connected" or "Pending")
+            if (report.Outcome is "Synced" or "Source" or "Connected" or "Pending" or "Disconnected")
             {
                 continue;
             }
@@ -712,7 +776,8 @@ public class EditModel : PageModel
 
             connection.Name = string.IsNullOrWhiteSpace(db.DatabaseHint) ? db.DatabaseName : db.DatabaseHint.Trim();
             connection.IsMain = db.IsSource;
-            connection.IsEnabled = true;
+            // Preserve Connect/Disconnect; new attachments start connected.
+            connection.IsEnabled = existing?.IsEnabled ?? true;
             connection.Server = db.ServerIp?.Trim() ?? "";
             connection.Database = db.DatabaseName?.Trim() ?? "";
             connection.IntegratedSecurity = db.IntegratedSecurity;
@@ -853,7 +918,7 @@ public class EditModel : PageModel
             .Replace("Pwd=", "Pwd=***;", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IReadOnlyList<ServerSyncReport> BuildProjectResults(
+    private IReadOnlyList<ServerSyncReport> BuildProjectResults(
         IReadOnlyList<ProjectDatabaseRecord> databases,
         IReadOnlyList<ServerSyncReport> syncServers)
     {
@@ -862,9 +927,31 @@ public class EditModel : PageModel
             return [];
         }
 
+        var config = _configStore.Get();
         var results = new List<ServerSyncReport>(databases.Count);
         foreach (var db in databases)
         {
+            var syncConnection = FindMatchingSyncConnection(config, db);
+            var isEnabled = syncConnection?.IsEnabled ?? true;
+            var connectionId = syncConnection?.Id ?? $"project-db-{db.Id}";
+            var name = string.IsNullOrWhiteSpace(db.DatabaseHint) ? db.DatabaseName : db.DatabaseHint;
+
+            if (!isEnabled)
+            {
+                results.Add(new ServerSyncReport
+                {
+                    ConnectionId = connectionId,
+                    Name = name,
+                    Server = db.ServerIp,
+                    Database = db.DatabaseName,
+                    IsMain = db.IsSource,
+                    IsEnabled = false,
+                    Outcome = "Disconnected",
+                    Reason = "Excluded from sync. Click Connect to include this server on the next run."
+                });
+                continue;
+            }
+
             var match = syncServers.FirstOrDefault(s =>
                 string.Equals(s.Server?.Trim(), db.ServerIp?.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(s.Database?.Trim(), db.DatabaseName?.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -874,10 +961,11 @@ public class EditModel : PageModel
                 results.Add(new ServerSyncReport
                 {
                     ConnectionId = match.ConnectionId,
-                    Name = string.IsNullOrWhiteSpace(db.DatabaseHint) ? db.DatabaseName : db.DatabaseHint,
+                    Name = name,
                     Server = db.ServerIp,
                     Database = db.DatabaseName,
                     IsMain = db.IsSource,
+                    IsEnabled = true,
                     Outcome = match.Outcome,
                     Reason = match.Reason,
                     TablesOk = match.TablesOk,
@@ -892,11 +980,12 @@ public class EditModel : PageModel
 
                 results.Add(new ServerSyncReport
                 {
-                    ConnectionId = $"project-db-{db.Id}",
-                    Name = string.IsNullOrWhiteSpace(db.DatabaseHint) ? db.DatabaseName : db.DatabaseHint,
+                    ConnectionId = connectionId,
+                    Name = name,
                     Server = db.ServerIp,
                     Database = db.DatabaseName,
                     IsMain = db.IsSource,
+                    IsEnabled = true,
                     Outcome = "Pending",
                     Reason = reason
                 });
