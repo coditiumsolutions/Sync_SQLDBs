@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddSingleton<IProjectStore, SqliteProjectStore>();
         services.AddSingleton<ISqlConnectionFactory, SqlConnectionFactory>();
         services.AddSingleton<IDatabaseConnectionService, DatabaseConnectionService>();
+        services.AddSingleton<IDatabaseCopyService, DatabaseCopyService>();
         services.AddSingleton<IConnectivityCheckService, ConnectivityCheckService>();
         services.AddSingleton<ISchemaDiscoveryService, SchemaDiscoveryService>();
         services.AddSingleton<ITableSyncService, TableSyncService>();

@@ -218,6 +218,17 @@ body.page-bg-white .app-header {
   border-bottom: 1px solid #2f6fed;
 }
 
+.database-copy-log {
+  max-height: 22rem;
+  overflow: auto;
+  background: #f8fafb;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}
+
 .btn-accent {
   background: var(--accent);
   border-color: var(--accent);

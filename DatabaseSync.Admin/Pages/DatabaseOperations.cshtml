@@ -1,0 +1,102 @@
+@page
+@model DatabaseSync.Admin.Pages.DatabaseOperationsModel
+@{
+    ViewData["Title"] = "Database Operations";
+}
+
+<div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+    <div>
+        <h1 class="h3 mb-1">Database Operations</h1>
+        <div class="form-hint mb-0">
+            Copy a SQL Server database, including table data, from a source server to a destination server.
+            The destination database is created from the source. Server logins and database users are not copied.
+        </div>
+    </div>
+</div>
+
+<form method="post" id="databaseCopyForm">
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="panel h-100">
+                <h2 class="h5 mb-3">Source database</h2>
+                <partial name="_DatabaseCopyEndpointFields" model="@(new DatabaseSync.Admin.Pages.DatabaseCopyEndpointFieldsModel { Prefix = "Source", Input = Model.Source, SavedDatabases = Model.SavedDatabases })" />
+                @if (Model.SourceTestOk is not null)
+                {
+                    <div class="alert @(Model.SourceTestOk == true ? "alert-success" : "alert-danger") mt-3 mb-0">@Model.SourceTestMessage</div>
+                }
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="panel h-100">
+                <h2 class="h5 mb-3">Destination server</h2>
+                <partial name="_DatabaseCopyEndpointFields" model="@(new DatabaseSync.Admin.Pages.DatabaseCopyEndpointFieldsModel { Prefix = "Destination", Input = Model.Destination, SavedDatabases = Model.SavedDatabases })" />
+                @if (Model.DestinationTestOk is not null)
+                {
+                    <div class="alert @(Model.DestinationTestOk == true ? "alert-success" : "alert-danger") mt-3 mb-0">@Model.DestinationTestMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="panel mt-3">
+        <div class="form-check mb-3">
+            <input asp-for="ReplaceExistingDestination" class="form-check-input" />
+            <label asp-for="ReplaceExistingDestination" class="form-check-label">
+                Replace existing destination database
+            </label>
+            <div class="form-hint">Leave unchecked to stop if the destination database already exists. Checking this drops the destination database, then recreates it from the source.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="submit" class="btn btn-outline-secondary" asp-page-handler="Test">Test connections</button>
+            <button type="submit"
+                    class="btn btn-accent"
+                    asp-page-handler="Copy"
+                    id="copyDatabaseBtn"
+                    onclick="return confirm('Copy the source database with data onto the destination server?');">
+                Copy database
+            </button>
+        </div>
+        <div class="form-hint mt-2 mb-0">Copy can take several minutes while the source schema is read. Keep this page open until the copy log appears. The destination login must be allowed to create databases.</div>
+    </div>
+</form>
+
+@if (Model.CopyResult is not null)
+{
+    <div class="panel mt-3">
+        <h2 class="h5 mb-2">Copy log</h2>
+        <pre class="database-copy-log mb-0">@string.Join(Environment.NewLine, Model.CopyResult.Log)</pre>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var saved = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SavedDatabases));
+            function fill(prefix, id) {
+                var match = saved.find(function (item) { return String(item.Id) === String(id); });
+                if (!match) return;
+                document.getElementById(prefix + '_DatabaseHint').value = match.DatabaseHint || '';
+                document.getElementById(prefix + '_DatabaseName').value = match.DatabaseName || '';
+                document.getElementById(prefix + '_Server').value = match.Server || '';
+                document.getElementById(prefix + '_UserId').value = match.UserId || '';
+                document.getElementById(prefix + '_IntegratedSecurity').checked = !!match.IntegratedSecurity;
+            }
+            document.querySelectorAll('[data-saved-db]').forEach(function (select) {
+                select.addEventListener('change', function () {
+                    fill(select.getAttribute('data-saved-db'), select.value);
+                });
+            });
+            var form = document.getElementById('databaseCopyForm');
+            var copyBtn = document.getElementById('copyDatabaseBtn');
+            if (form && copyBtn) {
+                form.addEventListener('submit', function (event) {
+                    if (event.submitter === copyBtn) {
+                        copyBtn.disabled = true;
+                        copyBtn.textContent = 'Copying...';
+                    }
+                });
+            }
+        })();
+    </script>
+}

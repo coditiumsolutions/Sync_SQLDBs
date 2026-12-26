@@ -1,0 +1,85 @@
+@model DatabaseSync.Admin.Pages.DatabaseCopyEndpointFieldsModel
+@{
+    var prefix = Model.Prefix;
+}
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_SavedDatabaseId">Fill from saved database</label>
+    <select class="form-select"
+            id="@(prefix)_SavedDatabaseId"
+            name="@(prefix).SavedDatabaseId"
+            data-saved-db="@prefix">
+        <option value="">Enter details below</option>
+        @foreach (var db in Model.SavedDatabases)
+        {
+            if (Model.Input.SavedDatabaseId == db.Id)
+            {
+                <option value="@db.Id" selected>@db.Label</option>
+            }
+            else
+            {
+                <option value="@db.Id">@db.Label</option>
+            }
+        }
+    </select>
+    <div class="form-hint">Optional. Uses the saved password when Password is left blank.</div>
+</div>
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_DatabaseHint">Database Hint</label>
+    <input class="form-control"
+           id="@(prefix)_DatabaseHint"
+           name="@(prefix).DatabaseHint"
+           value="@Model.Input.DatabaseHint"
+           placeholder="e.g. Tez Host 1 - Musab" />
+</div>
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_DatabaseName">Database Name</label>
+    <input class="form-control"
+           id="@(prefix)_DatabaseName"
+           name="@(prefix).DatabaseName"
+           value="@Model.Input.DatabaseName"
+           placeholder="e.g. POS_MT"
+           required />
+</div>
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_Server">Server IP</label>
+    <input class="form-control"
+           id="@(prefix)_Server"
+           name="@(prefix).Server"
+           value="@Model.Input.Server"
+           placeholder="IP or hostname"
+           required />
+</div>
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_UserId">User ID</label>
+    <input class="form-control"
+           id="@(prefix)_UserId"
+           name="@(prefix).UserId"
+           value="@Model.Input.UserId"
+           autocomplete="username" />
+</div>
+
+<div class="mb-3">
+    <label class="form-label" for="@(prefix)_Password">Password</label>
+    <input class="form-control"
+           id="@(prefix)_Password"
+           name="@(prefix).Password"
+           type="password"
+           value=""
+           autocomplete="new-password" />
+</div>
+
+<div class="form-check">
+    <input type="hidden" name="@(prefix).IntegratedSecurity" value="false" />
+    <input class="form-check-input"
+           type="checkbox"
+           id="@(prefix)_IntegratedSecurity"
+           name="@(prefix).IntegratedSecurity"
+           value="true"
+           @(Model.Input.IntegratedSecurity ? "checked" : null) />
+    <label class="form-check-label" for="@(prefix)_IntegratedSecurity">Windows authentication</label>
+</div>

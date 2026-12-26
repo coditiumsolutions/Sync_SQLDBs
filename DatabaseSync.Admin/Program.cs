@@ -6,15 +6,23 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
+// IIS out-of-process (ANCM) sets ASPNETCORE_PORT and probes http://127.0.0.1:{port}.
+// If Kestrel listens elsewhere (e.g. localhost:5000), IIS returns HTTP 502.5.
+var iisPort = Environment.GetEnvironmentVariable("ASPNETCORE_PORT");
+if (!string.IsNullOrWhiteSpace(iisPort))
+{
+    Environment.SetEnvironmentVariable("ASPNETCORE_URLS", $"http://127.0.0.1:{iisPort}");
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Under IIS/ANCM the module owns the listen port. Binding Kestrel yourself causes 502.5.
-var runningUnderIis =
-    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APP_POOL_ID"))
-    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_PORT"))
-    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_IIS_PHYSICAL_PATH"))
-    || string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"), "Microsoft.AspNetCore.Server.IIS", StringComparison.OrdinalIgnoreCase);
-if (!runningUnderIis)
+if (!string.IsNullOrWhiteSpace(iisPort))
+{
+    builder.WebHost.UseUrls($"http://127.0.0.1:{iisPort}");
+    builder.WebHost.PreferHostingUrls(true);
+}
+else if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APP_POOL_ID"))
+         && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_IIS_PHYSICAL_PATH")))
 {
     builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:5088");
 }

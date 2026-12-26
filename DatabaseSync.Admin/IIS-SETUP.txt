@@ -17,5 +17,9 @@ IIS 500.30 / 502.5 checklist for live_sync
    - Run Test-Startup.cmd on the server (shows the real exception)
    - Or open logs\stdout_*.log after a browser request
 
-5) Do NOT set a site binding that conflicts with a forced Kestrel port.
-   This package clears ASPNETCORE_URLS so IIS/ANCM can assign the port.
+5) Do NOT set ASPNETCORE_URLS in web.config or the app pool.
+   ANCM assigns ASPNETCORE_PORT; Admin.exe binds http://127.0.0.1:{that port}.
+   Empty/wrong ASPNETCORE_URLS (listening on :5000 instead) causes 502.5.
+
+6) After copying files: recycle the app pool, then open the site.
+   If still failing, run Test-Startup.cmd and check logs\stdout_*.log.

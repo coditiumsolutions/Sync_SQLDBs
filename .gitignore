@@ -30,6 +30,7 @@ synchronization.db
 *.db-shm
 _dbcopy/
 *.bacpac
+*.dacpac
 
 # Portable Data folder: keep README in git; never commit live SQLite (contains DB passwords)
 Data/**
